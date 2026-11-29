@@ -1,965 +1,166 @@
 <!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Evaluación Lectoescritura I</title>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluaciones Profesor JD</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <style>
-  *{box-sizing:border-box;font-family:Arial,sans-serif}
-  body{margin:0;background:#f0f2f5;padding:15px}
-  .card{max-width:750px;margin:auto;background:white;border-radius:16px;padding:22px;box-shadow:0 4px 20px rgba(0,0,0,.1)}
-  h1{text-align:center;color:#1a3a5f;font-size:26px;line-height:1.2}
-  input,select{width:100%;padding:13px;margin:8px 0;border:2px solid #ddd;border-radius:10px;font-size:16px}
-  button{width:100%;padding:14px;border:none;border-radius:10px;background:#1a73e8;color:white;font-size:17px;font-weight:bold;cursor:pointer}
-  button:disabled{background:#aaa}
-  .opcion{display:block;width:100%;text-align:left;background:#f8f9fa;border:2px solid #e0e0e0;padding:13px;margin:8px 0;border-radius:10px;cursor:pointer;font-size:16px;color:#222}
-  .opcion:hover{border-color:#1a73e8;background:#e8f0fe}
-  .pregunta{font-size:19px;font-weight:bold;margin:18px 0;line-height:1.4}
-  #lock{position:fixed;top:12px;right:12px;font-size:24px;cursor:pointer;background:white;border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.2);z-index:99}
-  .oculto{display:none}
-  .resultado{text-align:center}
-  .nota{font-size:72px;font-weight:900;color:#1a73e8;line-height:1}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  td,th{border:1px solid #ddd;padding:8px;text-align:left}
-  th{background:#1a3a5f;color:white}
-</style>
-</head>
-<body>
-
-<div id="lock" onclick="abrirDocente()">🔒</div>
-
-<div class="card" id="pantalla-inicio">
-  <h1>Evaluación<br>Lectoescritura I</h1>
-  <p style="text-align:center;color:#555">Escribe tu nombre tal como aparece en lista</p>
-  <input type="text" id="nombre" placeholder="Escribe tu nombre completo" autocomplete="off">
-  <select id="seccion"><option value="">Cargando secciones...</option></select>
-  <select id="materia">
-    <option value="Lectoescritura I">Lectoescritura I</option>
-    <option value="Lengua y Literatura">Lengua y Literatura</option>
-  </select>
-  <button id="btn-iniciar" onclick="iniciar()">COMENZAR EVALUACIÓN</button>
-  <p id="msg-inicio" style="text-align:center;color:red"></p>
-</div>
-
-<div class="card oculto" id="pantalla-pregunta">
-  <h2>Lee con atención</h2>
-  <p>Primero lee el texto. Cuando estés listo, presiona continuar para responder. No podrás volver.</p>
-  <div style="background:#fff8e1;padding:16px;border-radius:10px;border-left:5px solid #f9a825;line-height:1.6" id="texto-lectura">
-    La lectura es la base de todo aprendizaje. Leer no es solo juntar letras, es comprender, reflexionar y construir ideas propias a partir de lo que dice el autor y lo que tú ya sabes.
-  </div>
-  <br>
-  <button onclick="empezarPreguntas()">CONTINUAR A LAS PREGUNTAS</button>
-</div>
-
-<div class="card oculto" id="pantalla-preguntas">
-  <div style="display:flex;justify-content:space-between;color:#666"><span id="contador"></span><span id="timer"></span></div>
-  <div class="pregunta" id="texto-pregunta"></div>
-  <div id="opciones"></div>
-</div>
-
-<div class="card oculto resultado" id="pantalla-final">
-  <h2>Resultado</h2>
-  <div id="nombre-final" style="font-size:22px;font-weight:bold"></div>
-  <div id="seccion-final" style="color:#666"></div>
-  <div class="nota" id="nota-final">0</div>
-  <p id="detalle-final"></p>
-  <p id="mensaje-final" style="font-weight:bold"></p>
-  <button onclick="location.reload()">VOLVER AL INICIO</button>
-</div>
-
-<div class="card oculto" id="pantalla-docente">
-  <h2>Panel Docente</h2>
-  <input type="password" id="clave" placeholder="Clave docente">
-  <button onclick="verResultados()">VER RESULTADOS</button>
-  <br><br>
-  <input type="text" id="buscador" placeholder="Buscar por nombre..." onkeyup="filtrar()">
-  <div id="tabla-resultados"></div>
-  <br><button onclick="copiarLista()">COPIAR LISTA ALFABÉTICA</button>
-  <br><br><button onclick="location.reload()" style="background:#666">SALIR</button>
-</div>
-
-<script>
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw7zUJKMG-7hcPAaIMt9hvtW4o6KXmt6bpEiyD2q8V9ODFOWo9v3lTsl0BXcmcDTa9q/exec";
-
-let preguntas = [];
-let indice = 0;
-let aciertos = 0;
-let nombreAlumno = "";
-let seccionAlumno = "";
-let materiaAlumno = "";
-let tiempoInicio;
-let timerInterval;
-let tiempoPregunta = 60;
-let resultadosGuardados = [];
-
-async function cargarSecciones(){
-  try{
-    const r = await fetch(SCRIPT_URL + "?accion=secciones");
-    const d = await r.json();
-    const sel = document.getElementById("seccion");
-    sel.innerHTML = '<option value="">Selecciona tu sección</option>';
-    (d.secciones||[]).forEach(s=>{
-      if(String(s.activa).toUpperCase() === "SI") sel.innerHTML += `<option value="${s.seccion}">${s.seccion}</option>`;
-    });
-    if(sel.options.length <= 1){ sel.innerHTML += '<option value="Sección A">Sección A</option><option value="Sección B">Sección B</option>'; }
-  }catch(e){
-    document.getElementById("seccion").innerHTML = '<option value="">Selecciona tu sección</option><option value="Sección A">Sección A</option><option value="Sección B">Sección B</option>';
-  }
-}
-cargarSecciones();
-
-async function iniciar(){
-  nombreAlumno = document.getElementById("nombre").value.trim();
-  seccionAlumno = document.getElementById("seccion").value;
-  materiaAlumno = document.getElementById("materia").value;
-  if(!nombreAlumno){ document.getElementById("msg-inicio").innerText = "Debes escribir tu nombre"; return; }
-  if(!seccionAlumno){ document.getElementById("msg-inicio").innerText = "Selecciona tu sección"; return; }
-  document.getElementById("btn-iniciar").disabled = true;
-  document.getElementById("btn-iniciar").innerText = "CARGANDO PREGUNTAS...";
-  try{
-    const r = await fetch(SCRIPT_URL + "?accion=preguntas&materia=" + encodeURIComponent(materiaAlumno));
-    const d = await r.json();
-    preguntas = d.preguntas || [];
-    if(preguntas.length === 0){ alert("No hay preguntas para esta materia en el Excel. Revisa tu hoja Preguntas."); location.reload(); return; }
-    document.getElementById("pantalla-inicio").classList.add("oculto");
-    document.getElementById("pantalla-pregunta").classList.remove("oculto");
-  }catch(e){ alert("Error al conectar con el Excel. Revisa que la implementación esté en Cualquier usuario."); location.reload(); }
-}
-
-function empezarPreguntas(){
-  document.getElementById("pantalla-pregunta").classList.add("oculto");
-  document.getElementById("pantalla-preguntas").classList.remove("oculto");
-  tiempoInicio = Date.now();
-  mostrarPregunta();
-}
-
-function mostrarPregunta(){
-  if(indice >= preguntas.length){ terminar(); return; }
-  const p = preguntas[indice];
-  document.getElementById("contador").innerText = `Pregunta ${indice+1} de ${preguntas.length}`;
-  document.getElementById("texto-pregunta").innerText = p.pregunta;
-  const cont = document.getElementById("opciones");
-  cont.innerHTML = "";
-  let ops = [...p.opciones].sort(()=>Math.random()-0.5);
-  ops.forEach(op=>{
-    const b = document.createElement("button");
-    b.className = "opcion";
-    b.innerText = op;
-    b.onclick = ()=> responder(op, p.correcta);
-    cont.appendChild(b);
-  });
-  let queda = tiempoPregunta;
-  clearInterval(timerInterval);
-  document.getElementById("timer").innerText = queda + "s";
-  timerInterval = setInterval(()=>{
-    queda--;
-    document.getElementById("timer").innerText = queda + "s";
-    if(queda <= 0){ clearInterval(timerInterval); responder("__SIN_RESPUESTA__", p.correcta); }
-  },1000);
-}
-
-function responder(resp, correcta){
-  clearInterval(timerInterval);
-  if(resp === correcta) aciertos++;
-  indice++;
-  mostrarPregunta();
-}
-
-async function terminar(){
-  const total = preguntas.length;
-  const nota = Math.round((aciertos/total)*100);
-  const tiempo = Math.round((Date.now()-tiempoInicio)/1000);
-  const min = Math.floor(tiempo/60), seg = tiempo%60;
-  const tiempoTxt = `${min}:${seg.toString().padStart(2,'0')}`;
-  document.getElementById("pantalla-preguntas").classList.add("oculto");
-  document.getElementById("pantalla-final").classList.remove("oculto");
-  document.getElementById("nombre-final").innerText = nombreAlumno;
-  document.getElementById("seccion-final").innerText = seccionAlumno + " - " + materiaAlumno;
-  document.getElementById("nota-final").innerText = nota;
-  document.getElementById("detalle-final").innerText = `Aciertos: ${aciertos} de ${total} | Tiempo: ${tiempoTxt}`;
-  document.getElementById("mensaje-final").innerText = nota >= 65 ? "¡Aprobado! Buen trabajo." : `Te faltan ${65-nota} puntos para aprobar. Puedes volver a intentar las pruebas formativas.`;
-  // Guardar en el mismo Excel - por GET para evitar bloqueo CORS de Apps Script
-  try{
-    await fetch(SCRIPT_URL + "?accion=guardar&nombre="+encodeURIComponent(nombreAlumno)+"&seccion="+encodeURIComponent(seccionAlumno)+"&materia="+encodeURIComponent(materiaAlumno)+"&nota="+nota+"&aciertos="+aciertos+"&total="+total+"&tiempo="+encodeURIComponent(tiempoTxt), {mode:"no-cors"});
-  }catch(e){}
-}
-
-function abrirDocente(){
-  document.getElementById("pantalla-inicio").classList.add("oculto");
-  document.getElementById("pantalla-pregunta").classList.add("oculto");
-  document.getElementById("pantalla-docente").classList.remove("oculto");
-}
-
-async function verResultados(){
-  const clave = document.getElementById("clave").value;
-  if(clave !== "7863"){ alert("Clave incorrecta"); return; }
-  const r = await fetch(SCRIPT_URL + "?accion=resultados");
-  const d = await r.json();
-  resultadosGuardados = d.resultados || [];
-  mostrarTabla(resultadosGuardados);
-}
-
-function mostrarTabla(lista){
-  let html = "<table><tr><th>Nombre</th><th>Sección</th><th>Nota</th><th>Fecha</th></tr>";
-  lista.forEach(x=>{ html += `<tr><td>${x.nombre}</td><td>${x.seccion}</td><td>${x.nota}</td><td>${x.fecha||""}</td></tr>`; });
-  html += "</table>";
-  document.getElementById("tabla-resultados").innerHTML = html;
-}
-function filtrar(){
-  const q = document.getElementById("buscador").value.toLowerCase();
-  mostrarTabla(resultadosGuardados.filter(x=>String(x.nombre).toLowerCase().includes(q)));
-}
-function copiarLista(){
-  let nombres = [...new Set(resultadosGuardados.map(x=>x.nombre))].sort();
-  navigator.clipboard.writeText(nombres.join("\n"));
-  alert("Lista copiada");
-}
-</script>
-</body>
-</html>
-.archivo-copia{display:flex;align-items:center;gap:.55rem;margin:.9rem 0 0;padding:.7rem .85rem;border:1px dashed var(--line);border-radius:10px;font-size:.82rem;color:var(--ink);word-break:break-all}
-.archivo-copia i{color:var(--ok)}
-.campo{display:flex;flex-direction:column;gap:.38rem;margin-bottom:.85rem}
-.campo>span,.campo>label{font-size:.68rem;font-weight:800;color:var(--muted);letter-spacing:.09em;text-transform:uppercase}
-.campo em{font-style:normal;text-transform:none;font-weight:500;letter-spacing:0}
-input[type="text"],input[type="url"],input[type="password"],input[type="number"],input[type="search"],select,textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);color:var(--ink);border-radius:var(--r-sm);padding:.68rem .8rem;font-size:.88rem;outline:none;transition:.16s ease}
-input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 68%,transparent)}
-input:focus,select:focus,textarea:focus{border-color:var(--primary-2);box-shadow:var(--ring)}
-select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:2rem}
-select:disabled{opacity:.6;cursor:not-allowed}
-textarea{resize:vertical;min-height:60px}
-.celda-num{display:block;font-weight:700;line-height:1.25}
-.check-line{display:flex;align-items:center;gap:.45rem;font-size:.8rem;color:var(--muted);cursor:pointer}
-.check-line input,.switch-line input{width:17px;height:17px;accent-color:var(--primary);cursor:pointer}
-.nota-pie{display:flex;align-items:flex-start;gap:.4rem;color:var(--muted);font-size:.74rem;margin-top:.75rem;line-height:1.45}
-.nota-pie i{margin-top:.15rem;color:var(--primary)}
+:root{--bg:#f4f1ea;--surface:#fffdf9;--surface-2:#f1ede3;--ink:#1d2530;--muted:#6f6a60;--line:#e2dccd;--primary:#0d5c63;--primary-2:#12808a;--accent:#c2410c;--accent-soft:rgba(194,65,12,.1);--ok:#2f7d4f;--warn:#b45309;--danger:#b3261e;--grad:linear-gradient(122deg,#0d5c63 0%,#0b3b45 100%);--grad-soft:linear-gradient(120deg,rgba(13,92,99,.10),rgba(194,65,12,.06));--rail:#14232b;--rail-ink:#f4f7f6;--rail-muted:#9db0b3;--rail-line:rgba(255,255,255,.09);--shadow:0 30px 60px -42px rgba(29,37,48,.55);--shadow-sm:0 14px 30px -24px rgba(29,37,48,.5);--r:16px;--r-sm:11px;--font:'Manrope',system-ui,sans-serif;--font-display:'Fraunces',Georgia,serif;--ring:0 0 0 4px rgba(13,92,99,.14)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:var(--font);color:var(--ink);background:var(--bg);min-height:100vh}
+body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 480px at 100% -10%,rgba(13,92,99,.09),transparent 60%),radial-gradient(700px 420px at -10% 100%,rgba(194,65,12,.06),transparent 60%)}
+h1,h2,h3,h4{font-family:var(--font-display);font-weight:600;margin:0}p{margin:0;line-height:1.55}button,input,select,textarea{font-family:inherit;font-size:inherit}
+.hidden{display:none!important}.muted{color:var(--muted)}
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:1.1rem;padding:1.15rem .95rem 1.2rem;background:var(--rail);color:var(--rail-ink);border-right:1px solid var(--rail-line);z-index:60}
+.rail-brand{display:flex;align-items:center;gap:.7rem;padding:.2rem .25rem 0}
+.brand-ico{width:42px;height:42px;border-radius:12px;flex-shrink:0;display:grid;place-items:center;background:linear-gradient(135deg,#c2410c,#e8a06a);color:#2a1206;font-size:1.02rem}
+.brand h1{font-family:var(--font);font-size:1.05rem;font-weight:800;color:#fff;line-height:1.1}.brand h1 span{color:#f0b27f}.brand small{display:block;font-weight:600;color:var(--rail-muted);font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;margin-top:4px}
+.rail-label{font-size:.6rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.38);padding:0 .45rem}
+.tabs{display:flex;flex-direction:column;gap:.2rem}.tab{display:flex;align-items:center;gap:.65rem;border:0;background:transparent;color:var(--rail-muted);font-weight:600;font-size:.85rem;text-align:left;padding:.62rem .7rem;border-radius:10px;cursor:pointer;width:100%;position:relative}.tab i{width:18px;text-align:center}.tab:hover{color:#fff;background:rgba(255,255,255,.06)}.tab.active{color:#fff;background:rgba(255,255,255,.1)}.tab.active::before{content:'';position:absolute;left:0;top:22%;bottom:22%;width:3px;border-radius:99px;background:var(--accent)}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:.55rem}
+.pill-conexion{display:flex;align-items:center;gap:.45rem;font-size:.72rem;font-weight:600;border:1px solid var(--rail-line);border-radius:9px;padding:.5rem .6rem;background:rgba(255,255,255,.04);overflow:hidden}.pill-conexion i{color:#4ade80;font-size:.44rem}.pill-conexion.off i{color:#fbbf24}
+.rail-note{display:flex;gap:.45rem;align-items:flex-start;font-size:.68rem;line-height:1.45;color:var(--rail-muted);padding:.55rem .6rem;border-radius:9px;background:rgba(95,198,201,.07);border:1px solid rgba(95,198,201,.16)}.rail-note i{color:#7fd3d5;margin-top:.1rem}
+.rail-tools{display:flex;align-items:center;gap:.4rem}.icon-btn{width:34px;height:34px;border-radius:9px;border:1px solid var(--rail-line);background:rgba(255,255,255,.05);color:var(--rail-muted);cursor:pointer;display:grid;place-items:center}.icon-btn:hover{color:#fff}.rail-tools .rail-caption{font-size:.66rem;color:var(--rail-muted)}
+.workspace{display:flex;flex-direction:column;min-width:0}.wrap{width:min(1240px,calc(100% - 3rem));margin:0 auto}.vista{padding:1.9rem 0 .5rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:1.25rem}
+.card-head{display:flex;align-items:flex-start;gap:.8rem;margin-bottom:1.1rem}.card-head h2{font-size:1.18rem}.card-head p{color:var(--muted);font-size:.82rem;margin-top:.22rem}
+.ico-tile{width:42px;height:42px;border-radius:12px;flex-shrink:0;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:.95rem}.ico-tile.lg{width:54px;height:54px;border-radius:15px;font-size:1.3rem;margin:0 auto .9rem}
+.eyebrow{display:inline-flex;align-items:center;gap:.4rem;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border:1px solid rgba(194,65,12,.24);padding:.34rem .7rem;border-radius:999px}
+.badge-soft{display:inline-flex;align-items:center;gap:.3rem;font-size:.7rem;font-weight:700;color:var(--primary);background:var(--grad-soft);padding:.28rem .6rem;border-radius:999px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border-radius:10px;border:1px solid transparent;font-weight:700;font-size:.84rem;cursor:pointer;padding:.7rem 1rem;white-space:nowrap;text-decoration:none}.btn-primary{background:var(--grad);color:#fff}.btn-success{background:linear-gradient(120deg,var(--primary),var(--ok));color:#fff}.btn-soft{background:var(--grad-soft);color:var(--primary);border-color:rgba(13,92,99,.22)}.btn-outline{background:var(--surface);border-color:var(--line);color:var(--ink)}.btn-ghost{background:transparent;color:var(--muted)}.btn-danger{background:#fdf1ef;color:var(--danger);border-color:#f3cdc8}.btn-sm{padding:.46rem .7rem;font-size:.75rem;border-radius:8px}.btn-block{width:100%;margin-top:.9rem}.btn:disabled{opacity:.55}
+.campo{display:flex;flex-direction:column;gap:.38rem;margin-bottom:.85rem}.campo>span{font-size:.68rem;font-weight:800;color:var(--muted);letter-spacing:.09em;text-transform:uppercase}.campo em{font-style:normal;text-transform:none;font-weight:500;letter-spacing:0}
+input[type="text"],input[type="url"],input[type="password"],input[type="number"],input[type="search"],select,textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);color:var(--ink);border-radius:var(--r-sm);padding:.68rem .8rem;font-size:.88rem;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--primary-2);box-shadow:var(--ring)}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat;padding-right:2rem}
+.nota-pie{display:flex;align-items:flex-start;gap:.4rem;color:var(--muted);font-size:.74rem;margin-top:.75rem}.nota-pie i{margin-top:.15rem;color:var(--primary)}
 .aviso{display:flex;gap:.5rem;align-items:flex-start;background:#fdf7e7;border:1px solid #eddcae;color:#85560c;border-radius:var(--r-sm);padding:.7rem .8rem;font-size:.8rem;margin-bottom:.9rem}
-body.dark .aviso{background:rgba(180,83,9,.14);border-color:rgba(245,158,11,.28);color:#fcd34d}
-.aviso.error{background:#fdf1ef;border-color:#f3cdc8;color:#9c231b}
-.divisor{display:flex;align-items:center;gap:.7rem;margin:1rem 0 .9rem;color:var(--muted);font-size:.69rem;text-transform:uppercase;letter-spacing:.1em}
-.divisor::before,.divisor::after{content:'';height:1px;flex:1;background:var(--line)}
 .acceso-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:2rem;align-items:center;padding:.6rem 0 1.4rem}
-.hero h1{font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.04;margin:.95rem 0 .9rem;font-weight:600}
-.hero h1 span{color:var(--primary)}
-.hero>p{color:var(--muted);font-size:.95rem;max-width:46ch}
-.fuente-chip{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.15rem;padding:.5rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:.78rem;box-shadow:var(--shadow-sm)}
-.fuente-chip i{color:var(--ok)}.fuente-chip.off i{color:var(--warn)}
-.pasos{list-style:none;padding:0;margin:1.35rem 0 0;display:flex;flex-direction:column;gap:.6rem}
-.pasos li{display:flex;align-items:center;gap:.65rem;color:var(--muted);font-size:.84rem}
-.pasos li span{width:25px;height:25px;border-radius:8px;flex-shrink:0;display:grid;place-items:center;font-size:.7rem;font-weight:800;background:var(--surface);color:var(--accent);border:1px solid var(--line)}
+.hero h1{font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.04;margin:.95rem 0 .9rem;font-weight:600}.hero h1 span{color:var(--primary)}.hero>p{color:var(--muted);font-size:.95rem;max-width:46ch}
+.fuente-chip{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.15rem;padding:.5rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:.78rem;box-shadow:var(--shadow-sm)}.fuente-chip i{color:var(--ok)}
+.pasos{list-style:none;padding:0;margin:1.35rem 0 0;display:flex;flex-direction:column;gap:.6rem}.pasos li{display:flex;align-items:center;gap:.65rem;color:var(--muted);font-size:.84rem}.pasos li span{width:25px;height:25px;border-radius:8px;flex-shrink:0;display:grid;place-items:center;font-size:.7rem;font-weight:800;background:var(--surface);color:var(--accent);border:1px solid var(--line)}
 .card-acceso{padding:1.5rem;border-radius:18px;box-shadow:var(--shadow)}
-.welcome{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;background:var(--grad);color:#fff;border-radius:18px;padding:1.3rem 1.5rem;box-shadow:0 28px 50px -34px rgba(11,59,69,.95)}
-.welcome::after{content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1px);background-size:22px 22px;-webkit-mask-image:linear-gradient(100deg,transparent 40%,#000 100%)}
-.welcome-main{position:relative;z-index:1;display:flex;align-items:center;gap:.9rem;min-width:0}
-.welcome-main>div{min-width:0}
-.welcome h2{font-family:var(--font-display);font-size:clamp(1.35rem,3vw,1.8rem);line-height:1.15;overflow-wrap:anywhere}
-.welcome-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
-.chip-light{display:inline-flex;align-items:center;gap:.38rem;max-width:100%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);padding:.3rem .65rem;border-radius:999px;font-size:.73rem;font-weight:600}
-.chip-light span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.avatar-lg,.avatar-md,.avatar-sm{display:grid;place-items:center;flex-shrink:0;font-family:var(--font);font-weight:800;color:var(--primary);background:var(--surface-2);border-radius:12px}
-.avatar-lg{width:52px;height:52px;font-size:1.2rem;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28)}
-.avatar-md{width:42px;height:42px;font-size:1rem;background:var(--grad-soft)}
-.avatar-sm{width:32px;height:32px;font-size:.78rem;background:var(--surface-2);border:1px solid var(--line)}
-.btn-ghost-light{position:relative;z-index:1;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}
-.btn-ghost-light:hover{background:#fff;color:var(--primary)}
-.stats-3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:1rem;margin-top:1rem}
-.stats-4{display:grid;grid-template-columns:repeat(4,1fr);gap:.9rem;margin:1rem 0}
-.stat-card{display:flex;align-items:center;gap:.9rem;padding:1rem 1.1rem}
-.stat-card>div:last-child{min-width:0;flex:1}
-.stat-card h3{font-family:var(--font);font-size:.8rem;font-weight:800}
-.stat-card p{color:var(--muted);font-size:.75rem;margin-top:.2rem;line-height:1.4}
-.stat-card .btn{margin-left:auto}
-.stat-mini{padding:.95rem 1rem;position:relative;overflow:hidden}
-.stat-mini::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--grad);opacity:.5}
-.stat-mini .num{font-family:var(--font-display);font-size:1.6rem;font-weight:600;line-height:1.1}
-.stat-mini .lbl{color:var(--muted);font-size:.7rem;margin-top:.2rem;font-weight:700;letter-spacing:.04em}
-.stat-mini .ico{color:var(--primary);font-size:.9rem;margin-bottom:.45rem}
-.stat-mini.teal .ico{color:var(--teal)}.stat-mini.amber .ico{color:var(--warn)}
-.stat-mini .mini-foot{font-size:.68rem;color:var(--muted);margin-top:.35rem}
-.mini-ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--grad-soft);color:var(--primary);font-size:.9rem;flex-shrink:0}
-.mini-ico.teal{color:var(--teal)}.mini-ico.amber{color:var(--warn);background:var(--accent-soft)}
-.ring{position:relative;width:56px;height:56px;flex-shrink:0}
-.ring svg{width:56px;height:56px;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:7}
-.ring .bg{stroke:var(--line)}
-.ring .fg{stroke:url(#gradRing);stroke-linecap:round;transition:stroke-dashoffset .7s ease}
-.ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:.72rem;font-weight:800;color:var(--primary)}
-.eval-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:1rem;margin-top:1rem;align-items:start}
-.panel-lista,.panel-detalle{padding:0;overflow:hidden}
-.panel-head{padding:1rem 1.05rem;border-bottom:1px solid var(--line)}
-.panel-head.with-actions{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
-.panel-head h3{font-family:var(--font);font-size:.82rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:.45rem}
-.panel-head h3 i{color:var(--accent);font-size:.82rem}
-.count{margin-left:auto;font-size:.66rem;font-weight:800;color:var(--primary);background:var(--grad-soft);border-radius:999px;padding:.18rem .5rem}
-.buscador{display:flex;align-items:center;gap:.5rem;border:1.5px solid var(--line);background:var(--surface-2);border-radius:999px;padding:.5rem .8rem;margin-top:.7rem}
-.buscador i{color:var(--muted);font-size:.76rem}
-.buscador input{border:0;background:transparent;padding:0;font-size:.82rem;box-shadow:none}
-.buscador:focus-within{border-color:var(--primary-2);box-shadow:var(--ring)}
-.panel-head .check-line{margin-top:.6rem}
+.welcome{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;background:var(--grad);color:#fff;border-radius:18px;padding:1.3rem 1.5rem}.welcome h2{font-size:clamp(1.35rem,3vw,1.8rem)}.welcome-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}.chip-light{display:inline-flex;align-items:center;gap:.38rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);padding:.3rem .65rem;border-radius:999px;font-size:.73rem;font-weight:600}
+.avatar-lg,.avatar-md,.avatar-sm{display:grid;place-items:center;flex-shrink:0;font-weight:800;color:var(--primary);background:var(--surface-2);border-radius:12px}.avatar-lg{width:52px;height:52px;font-size:1.2rem;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28)}.avatar-md{width:42px;height:42px;font-size:1rem;background:var(--grad-soft)}.avatar-sm{width:32px;height:32px;font-size:.78rem;background:var(--surface-2);border:1px solid var(--line)}
+.btn-ghost-light{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}.btn-ghost-light:hover{background:#fff;color:var(--primary)}
+.stats-3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:1rem;margin-top:1rem}.stats-4{display:grid;grid-template-columns:repeat(4,1fr);gap:.9rem;margin:1rem 0}
+.stat-card{display:flex;align-items:center;gap:.9rem;padding:1rem 1.1rem}.stat-card h3{font-family:var(--font);font-size:.8rem;font-weight:800}.stat-card p{color:var(--muted);font-size:.75rem;margin-top:.2rem}.stat-card .btn{margin-left:auto}
+.mini-ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--grad-soft);color:var(--primary);font-size:.9rem;flex-shrink:0}.mini-ico.amber{color:var(--warn);background:var(--accent-soft)}
+.ring{position:relative;width:56px;height:56px;flex-shrink:0}.ring svg{width:56px;height:56px;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:7}.ring .bg{stroke:var(--line)}.ring .fg{stroke:#0d5c63;stroke-linecap:round}.ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:.72rem;font-weight:800;color:var(--primary)}
+.eval-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:1rem;margin-top:1rem;align-items:start}.panel-lista,.panel-detalle{padding:0;overflow:hidden}
+.panel-head{padding:1rem 1.05rem;border-bottom:1px solid var(--line)}.panel-head h3{font-family:var(--font);font-size:.82rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:.45rem}.panel-head h3 i{color:var(--accent)}.count{margin-left:auto;font-size:.66rem;font-weight:800;color:var(--primary);background:var(--grad-soft);border-radius:999px;padding:.18rem .5rem}
+.buscador{display:flex;align-items:center;gap:.5rem;border:1.5px solid var(--line);background:var(--surface-2);border-radius:999px;padding:.5rem .8rem;margin-top:.7rem}.buscador input{border:0;background:transparent;padding:0;box-shadow:none}
 .lista{display:flex;flex-direction:column;gap:.3rem;padding:.55rem;max-height:560px;overflow-y:auto}
-.item-alumno{display:flex;align-items:center;gap:.65rem;width:100%;background:transparent;border:1px solid transparent;padding:.55rem .6rem;border-radius:11px;text-align:left;cursor:pointer;transition:.14s ease;color:var(--ink)}
-.item-alumno:hover{background:var(--surface-2);border-color:var(--line)}
-.item-alumno.active{background:var(--surface-2);border-color:color-mix(in srgb,var(--primary) 32%,transparent)}
-.item-alumno.active .chev{color:var(--primary);opacity:1}
-.item-alumno .info{min-width:0;flex:1}
-.item-alumno .nombre{font-weight:700;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item-alumno .estado-mini{display:flex;align-items:center;gap:.28rem;font-size:.68rem;color:var(--muted);margin-top:.12rem}
-.item-alumno .estado-mini i{font-size:.56rem}
-.item-alumno.evaluado .estado-mini{color:var(--ok)}
-.item-alumno.ausente .estado-mini{color:var(--warn)}
-.item-alumno .chev{color:var(--muted);font-size:.7rem;opacity:.5}
-.lista-vacia,.vacio{padding:1.6rem 1.2rem;text-align:center;color:var(--muted)}
-.vacio{min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem}
-.vacio i{font-size:1.5rem;color:color-mix(in srgb,var(--primary) 45%,transparent);margin-bottom:.2rem}
-.vacio h4{font-family:var(--font);font-size:.92rem;color:var(--ink);font-weight:800}
-.vacio p{font-size:.78rem;max-width:34ch}
-#detalle{padding:1.1rem 1.15rem 1.2rem}
-.detalle-head{display:flex;align-items:center;gap:.75rem;padding-bottom:.9rem;border-bottom:1px solid var(--line);margin-bottom:1rem}
-.detalle-head h3{font-size:1.05rem}
-.detalle-head p{color:var(--muted);font-size:.76rem;margin-top:.1rem}
-.detalle-head .estado{margin-left:auto}
-.estado{display:inline-flex;align-items:center;gap:.3rem;font-size:.66rem;font-weight:800;padding:.28rem .55rem;border-radius:999px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
-.estado.ok{background:rgba(47,125,79,.1);color:#26624a;border-color:rgba(47,125,79,.24)}
-body.dark .estado.ok{color:#6ee7a8}
-.estado.warn{background:rgba(180,83,9,.1);color:var(--warn);border-color:rgba(180,83,9,.24)}
-.estado.danger{background:rgba(179,38,30,.09);color:var(--danger);border-color:rgba(179,38,30,.22)}
-.criterio{border:1px solid var(--line);border-radius:13px;padding:.8rem .85rem;margin-bottom:.7rem;background:var(--surface);transition:.14s ease}
-.criterio:hover{border-color:color-mix(in srgb,var(--primary) 26%,var(--line))}
-.criterio-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap}
-.criterio-head h4{font-family:var(--font);font-size:.84rem;font-weight:700;flex:1;min-width:140px}
-.criterio-head .pts{font-size:.66rem;color:var(--muted);font-weight:700}
-.valor-chip{display:inline-grid;place-items:center;min-width:30px;height:26px;border-radius:7px;font-size:.73rem;font-weight:800;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);padding:0 .35rem}
-.valor-chip.has{background:var(--grad);color:#fff;border-color:transparent}
-.segmentado{display:grid;grid-template-columns:repeat(11,1fr);gap:5px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:5px}
-.segmentado input{position:absolute;opacity:0;width:1px;height:1px}
-.segmentado label{display:flex;align-items:center;justify-content:center;height:32px;border-radius:7px;cursor:pointer;font-size:.73rem;font-weight:700;color:var(--muted);transition:.12s ease;user-select:none}
-.segmentado label:hover{background:rgba(13,92,99,.1);color:var(--primary)}
-.segmentado input:checked+label{background:var(--grad);color:#fff;box-shadow:0 8px 14px -12px rgba(13,92,99,.95)}
-.segmentado input:focus-visible+label{outline:2px solid var(--primary-2);outline-offset:2px}
-.segmentado.off{opacity:.45;pointer-events:none}
+.item-alumno{display:flex;align-items:center;gap:.65rem;width:100%;background:transparent;border:1px solid transparent;padding:.55rem .6rem;border-radius:11px;text-align:left;cursor:pointer;color:var(--ink)}.item-alumno:hover{background:var(--surface-2);border-color:var(--line)}.item-alumno.active{background:var(--surface-2);border-color:rgba(13,92,99,.32)}.item-alumno .info{min-width:0;flex:1}.item-alumno .nombre{font-weight:700;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item-alumno .estado-mini{font-size:.68rem;color:var(--muted);margin-top:.12rem}.item-alumno.evaluado .estado-mini{color:var(--ok)}
+.vacio{min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;text-align:center;color:var(--muted)}.vacio i{font-size:1.5rem;color:var(--primary)}.vacio h4{font-family:var(--font);font-size:.92rem;color:var(--ink);font-weight:800}.vacio p{font-size:.78rem;max-width:34ch}
+#detalle{padding:1.1rem 1.15rem 1.2rem}.detalle-head{display:flex;align-items:center;gap:.75rem;padding-bottom:.9rem;border-bottom:1px solid var(--line);margin-bottom:1rem}.detalle-head h3{font-size:1.05rem}.detalle-head p{color:var(--muted);font-size:.76rem}
+.estado{display:inline-flex;align-items:center;gap:.3rem;font-size:.66rem;font-weight:800;padding:.28rem .55rem;border-radius:999px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}.estado.ok{background:rgba(47,125,79,.1);color:#26624a;border-color:rgba(47,125,79,.24)}
+.criterio{border:1px solid var(--line);border-radius:13px;padding:.8rem .85rem;margin-bottom:.7rem}.criterio-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap}.criterio-head h4{font-family:var(--font);font-size:.84rem;font-weight:700;flex:1}.criterio-head .pts{font-size:.66rem;color:var(--muted);font-weight:700}.valor-chip{display:inline-grid;place-items:center;min-width:30px;height:26px;border-radius:7px;font-size:.73rem;font-weight:800;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);padding:0 .35rem}.valor-chip.has{background:var(--grad);color:#fff;border-color:transparent}
+.segmentado{display:grid;grid-template-columns:repeat(11,1fr);gap:5px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:5px}.segmentado input{position:absolute;opacity:0}.segmentado label{display:flex;align-items:center;justify-content:center;height:32px;border-radius:7px;cursor:pointer;font-size:.73rem;font-weight:700;color:var(--muted)}.segmentado input:checked+label{background:var(--grad);color:#fff}
 .bottom-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:1rem;margin-top:1rem}
-.bottom-grid .panel-head{padding:0 0 .8rem;border-bottom:1px solid var(--line);margin-bottom:.9rem}
-.nota-vacia{text-align:center;color:var(--muted);padding:1.2rem .5rem}
-.nota-vacia i{font-size:1.4rem;color:var(--primary);opacity:.55;margin-bottom:.4rem}
-.nota-vacia p{font-size:.8rem}
-.nota-hero{text-align:center;padding:1rem;border-radius:13px;background:var(--grad-soft);margin-bottom:.8rem}
-.nota-hero .lbl{font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.nota-hero .num{font-family:var(--font-display);font-size:2.5rem;font-weight:600;line-height:1.05;margin:.1rem 0}
-.nota-hero .num small{font-size:.95rem;color:var(--muted);font-weight:600}
-.nota-hero .pct{font-size:.74rem;color:var(--muted)}
-.desglose{display:flex;flex-direction:column;gap:.55rem}
-.desglose .fila{display:grid;grid-template-columns:88px 1fr 54px;align-items:center;gap:.6rem;font-size:.74rem}
-.desglose .etq{color:var(--muted);font-weight:700}
-.desglose .barra{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
-.desglose .barra span{display:block;height:100%;border-radius:99px;background:var(--grad)}
-.desglose .val{text-align:right;font-weight:800}
-.nota-alerta{margin-top:.8rem;font-size:.75rem;color:var(--warn);background:rgba(180,83,9,.07);border:1px solid rgba(180,83,9,.2);padding:.55rem .65rem;border-radius:9px}
-.nota-alerta.rigor{color:#78350f;background:#fef3c7;border-color:#fbbf24}
-body.dark .nota-alerta.rigor{background:rgba(120,53,15,.28);color:#fbbf24;border-color:rgba(251,191,36,.35)}
-.gate{display:grid;place-items:center;padding:2.2rem 0 3rem}
-.gate-card{width:min(430px,100%);text-align:center;padding:2rem 1.6rem;border-radius:18px;box-shadow:var(--shadow)}
-.gate-card h2{font-size:1.4rem;margin-bottom:.35rem}
-.gate-card>p{color:var(--muted);font-size:.84rem;margin-bottom:1.3rem}
-.gate-card .campo{text-align:left}
-.gate-card input{text-align:center;letter-spacing:.25em;font-weight:800;font-size:1.05rem}
-.gate-card input::placeholder{letter-spacing:.05em;font-weight:500;font-size:.9rem}
-.conexion-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:1.2rem;align-items:start}
-.conexion-card{padding:1.6rem;border-radius:18px;box-shadow:var(--shadow)}
-.requisitos{padding:1.4rem}
-.requisitos h3{font-family:var(--font);font-size:.8rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:.45rem;margin-bottom:.8rem}
-.requisitos h3 i{color:var(--accent)}
-.requisitos ul{margin:0;padding-left:1.1rem;color:var(--muted);font-size:.8rem;line-height:1.7}
-.requisitos ul strong{color:var(--ink)}
-.requisitos .nota-pie{margin-top:1rem}
-.mini-hojas{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.9rem}
-.mini-hojas span{font-size:.64rem;font-weight:700;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:.2rem .4rem}
-.lectura-bloque{display:flex;gap:.6rem;align-items:flex-start;padding:.75rem .85rem;margin:.2rem 0 .9rem;border-radius:11px;background:var(--grad-soft);border:1px solid color-mix(in srgb,var(--primary) 22%,transparent);font-size:.79rem;line-height:1.5}
-.lectura-bloque i{color:var(--primary);margin-top:.15rem}
-.lectura-bloque strong{display:block;margin-bottom:.15rem}
-.syncbar{display:flex;align-items:center;gap:.85rem;flex-wrap:wrap;padding:1rem 1.1rem}
-.file-ico{width:44px;height:44px;border-radius:12px;flex-shrink:0;display:grid;place-items:center;font-size:1.15rem;background:rgba(47,125,79,.1);color:var(--ok);border:1px solid rgba(47,125,79,.2)}
-.file-info{min-width:0;flex:1}
-.file-info h3{font-family:var(--font);font-size:.92rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.file-info p{color:var(--muted);font-size:.72rem;margin-top:.16rem}
-.sync-actions{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto}
-.badge-sync{display:inline-flex;align-items:center;gap:.3rem;font-size:.65rem;font-weight:800;padding:.28rem .55rem;border-radius:999px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
-.badge-sync.ok{background:rgba(47,125,79,.1);color:#26624a;border-color:rgba(47,125,79,.22)}
-body.dark .badge-sync.ok{color:#6ee7a8}
-.badge-sync.warn{background:rgba(180,83,9,.1);color:var(--warn);border-color:rgba(180,83,9,.24)}
-.badge-sync.danger{background:rgba(179,38,30,.09);color:var(--danger);border-color:rgba(179,38,30,.22)}
-.toolbar{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.8rem .9rem;margin-bottom:1rem}
-.pills{display:flex;gap:.35rem;flex-wrap:wrap}
-.pill-sec{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:999px;padding:.42rem .75rem;font-size:.76rem;font-weight:700;cursor:pointer;transition:.14s ease}
-.pill-sec:hover{border-color:var(--primary-2);color:var(--primary)}
-.pill-sec.active{background:var(--grad);color:#fff;border-color:transparent}
-.toolbar-right{display:flex;align-items:center;gap:.45rem;margin-left:auto;flex-wrap:wrap}
-.chip-act{display:inline-flex;align-items:center;gap:.35rem;font-size:.7rem;font-weight:700;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:.34rem .65rem}
-.chip-act strong{color:var(--ink);font-weight:800}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
-.dot.off{background:var(--muted)}
-.tabla-wrap{padding:0;overflow:hidden}
-.tabla-scroll{overflow-x:auto}
-table.tabla{width:100%;border-collapse:collapse;min-width:820px}
-table.tabla th{text-align:left;font-size:.64rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:800;padding:.72rem .7rem;background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
-table.tabla td{padding:.7rem;border-bottom:1px solid var(--line);font-size:.8rem;vertical-align:middle}
-table.tabla tr:last-child td{border-bottom:0}
-table.tabla tbody tr:hover td{background:color-mix(in srgb,var(--primary) 3%,transparent)}
-.celda-alumno{display:flex;align-items:center;gap:.55rem;min-width:150px}
-.celda-alumno strong{font-weight:700;font-size:.82rem}
-.celda-sub{color:var(--muted);font-size:.66rem;margin-top:.1rem}
-.nota-badge{display:inline-flex;align-items:baseline;gap:.18rem;font-family:var(--font-display);font-weight:600;font-size:1rem;padding:.18rem .45rem;border-radius:7px;background:var(--surface-2);border:1px solid var(--line)}
-.nota-badge small{font-size:.6rem;color:var(--muted);font-weight:600}
-.nota-badge.ok{background:rgba(47,125,79,.1);color:#26624a;border-color:rgba(47,125,79,.2)}
-body.dark .nota-badge.ok{color:#6ee7a8}
-.nota-badge.bad{background:rgba(179,38,30,.07);color:var(--danger);border-color:rgba(179,38,30,.18)}
-.acciones{display:flex;gap:.3rem;justify-content:flex-end}
-.acciones .btn{padding:.34rem .5rem;font-size:.7rem}
-.admin{margin-top:1rem}
-.admin-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.8rem}
-.admin-head h2{font-size:1.2rem;display:flex;align-items:center;gap:.45rem}
-.admin-head h2 i{color:var(--accent);font-size:.95rem}
-.admin-tabs{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.9rem}
-.admin-tabs button{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:.45rem .8rem;font-size:.75rem;font-weight:700;cursor:pointer;transition:.14s ease}
-.admin-tabs button:hover{color:var(--primary);border-color:var(--primary-2)}
-.admin-tabs button.active{background:var(--grad);color:#fff;border-color:transparent}
-.admin-card{margin-bottom:1rem}
-.admin-card h3{font-family:var(--font);font-size:.8rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;margin-bottom:.8rem}
-.admin-form{display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem}
-.admin-form .campo{margin:0;flex:1;min-width:150px}
-.admin-form .campo.chico{flex:0 0 100px;min-width:90px}
-.admin-form .btn{margin-bottom:1px}
-.fila-admin{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;margin-bottom:.45rem;background:var(--surface)}
-.fila-admin .principal{min-width:0;flex:1}
-.fila-admin .principal strong{font-size:.82rem}
-.fila-admin .principal span{display:block;color:var(--muted);font-size:.68rem;margin-top:.12rem}
-.fila-admin .checks{display:flex;gap:.8rem;flex-wrap:wrap}
-.fila-admin .checks label{display:flex;align-items:center;gap:.3rem;font-size:.7rem;color:var(--muted);cursor:pointer}
-.fila-admin .checks input{accent-color:var(--primary)}
-.fila-admin .acciones .btn{font-size:.68rem;padding:.32rem .5rem}
-.admin-vacio{color:var(--muted);font-size:.8rem;padding:.8rem .2rem}
-.crit-lista{display:flex;flex-direction:column;gap:.35rem}
-.crit-fila{display:flex;align-items:center;gap:.6rem;padding:.5rem .65rem;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:.76rem}
-.crit-fila .tipo{font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em;padding:.1rem .35rem;border-radius:4px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
-.crit-fila .tipo.coe{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 30%,transparent)}
-.crit-fila .tipo.auto{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
-.crit-fila .pts{margin-left:auto;color:var(--muted);font-size:.68rem}
-.split-admin{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}
-.diag-alertas{margin-top:1rem;padding:.8rem .9rem;border-radius:9px;font-size:.82rem;border:1px solid rgba(180,83,9,.22);background:rgba(180,83,9,.06);color:var(--ink)}
-.diag-alertas ul{margin:.5rem 0 0 1.1rem;padding:0}
-.diag-alertas li{margin:.25rem 0}
-.mini-titulo{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:.9rem 0 .5rem}
-.explorar-top{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.8rem;margin:.2rem 0 1.1rem}
-.metric{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.8rem .9rem;box-shadow:var(--shadow-sm)}
-.metric .k{font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:.35rem}
-.metric .v{font-family:var(--font-display);font-size:1.5rem;font-weight:600;line-height:1.2;margin-top:.18rem}
-.explorar-shell{display:grid;grid-template-columns:230px minmax(0,1fr);gap:1rem;align-items:start}
-.explorar-nav{padding:.55rem;display:flex;flex-direction:column;gap:.18rem}
-.explorar-nav button{border:0;background:transparent;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.55rem;padding:.52rem .6rem;border-radius:8px;color:var(--muted);font-size:.8rem;font-weight:700;transition:.14s ease}
-.explorar-nav button:hover{background:var(--surface-2);color:var(--ink)}
-.explorar-nav button.active{background:var(--grad-soft);color:var(--primary)}
-.explorar-nav button .n{margin-left:auto;font-size:.66rem;font-weight:800;opacity:.75}
-.explorar-contenido{min-width:0;padding:0;overflow:hidden}
-.explorar-barra{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.8rem .95rem;border-bottom:1px solid var(--line)}
-.explorar-barra h3{font-family:var(--font);font-size:.82rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
-.explorar-barra .btn{margin-left:auto}
-.tag{display:inline-flex;align-items:center;gap:.28rem;font-size:.63rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.16rem .42rem;border-radius:5px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
-.tag.ok{color:#26624a;border-color:rgba(47,125,79,.22);background:rgba(47,125,79,.08)}
-body.dark .tag.ok{color:#6ee7a8}
-.tag.off{color:var(--muted)}
-.tag.hot{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 26%,transparent);background:var(--accent-soft)}
-.tag.warn{color:var(--warn);border-color:rgba(180,83,9,.28);background:rgba(180,83,9,.08)}
-.tag.danger{color:var(--danger);border-color:rgba(179,38,30,.28);background:rgba(179,38,30,.06)}
-.kv{display:flex;flex-wrap:wrap;gap:.4rem}
-.vacio-explorar{padding:3rem 1rem;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:.5rem}
-.vacio-explorar i{font-size:1.8rem;color:color-mix(in srgb,var(--primary) 40%,transparent)}
-.vacio-explorar h3{font-size:1.05rem;color:var(--ink)}
-.vacio-explorar p{font-size:.82rem;max-width:44ch}
-.modal{position:fixed;inset:0;z-index:90;background:rgba(8,14,18,.55);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:1rem}
-.modal-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 60px -30px rgba(0,0,0,.55);width:min(650px,100%);max-height:90vh;overflow-y:auto;padding:1.4rem;animation:subir .25s ease}
-.modal-x{position:absolute;top:.7rem;right:.7rem;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
-.modal-x:hover{color:var(--danger)}
-.modal-card h2{font-size:1.22rem;margin-bottom:.25rem;display:flex;align-items:center;gap:.45rem}
-.modal-card .sub{color:var(--muted);font-size:.78rem;margin-bottom:1rem}
-.loading{position:fixed;inset:0;z-index:120;background:rgba(10,16,20,.5);backdrop-filter:blur(3px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;color:#fff;font-size:.82rem}
-.spinner{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.22);border-top-color:#f0b27f;animation:girar .8s linear infinite}
-@keyframes girar{to{transform:rotate(360deg)}}
-.toasts{position:fixed;right:1rem;bottom:1rem;z-index:130;display:flex;flex-direction:column;gap:.5rem;max-width:min(360px,calc(100vw - 2rem))}
-.toast{display:flex;align-items:flex-start;gap:.55rem;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:10px;padding:.7rem .8rem;box-shadow:var(--shadow);font-size:.8rem;animation:subir .25s ease}
-.toast i{margin-top:.12rem;color:var(--primary)}
-.toast.ok{border-left-color:var(--ok)}.toast.ok i{color:var(--ok)}
-.toast.error{border-left-color:var(--danger)}.toast.error i{color:var(--danger)}
-.toast.warn{border-left-color:var(--warn)}.toast.warn i{color:var(--warn)}
-.app-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-size:.72rem;padding:1.6rem .3rem 1.8rem;margin-top:1.6rem;border-top:1px solid var(--line)}
-.app-footer strong{color:var(--ink)}
-.footer-tag{display:inline-flex;align-items:center;gap:.35rem;color:var(--ok);font-weight:700}
-.captura-previa{margin-top:.7rem;max-height:58vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
-.captura-previa img{display:block;width:100%;height:auto}
-body.solo-alumno .tab[data-vista="explorar"],body.solo-alumno .tab[data-vista="datos"],body.solo-alumno [data-action="ir-docente"]{display:none!important}
-.estado-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:.55rem 0 .8rem}
-.estado-opts button{display:flex;align-items:center;justify-content:center;gap:.3rem;min-height:38px;padding:.35rem .3rem;border-radius:9px;cursor:pointer;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-family:inherit;font-size:.7rem;font-weight:700;line-height:1.15;text-align:center;transition:.12s ease}
-.estado-opts button i{font-size:.78rem}
-.estado-opts button:hover{border-color:var(--primary);color:var(--primary)}
-.estado-opts button.active{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 8px 14px -12px rgba(13,92,99,.95)}
-.estado-opts button.active[data-estado="NoExpuso"]{background:linear-gradient(122deg,#b45309,#92400e)}
-.estado-opts button.active[data-estado="Ausente"]{background:linear-gradient(122deg,#b3261e,#7f1d1d)}
-.estado-opts button:disabled{opacity:.45;cursor:not-allowed}
-.ventana-aviso{display:flex;gap:.5rem;align-items:flex-start;font-size:.75rem;line-height:1.5;padding:.6rem .7rem;border-radius:9px;margin:.2rem 0 .75rem;background:rgba(13,92,99,.06);border:1px solid rgba(13,92,99,.18);color:var(--muted)}
-.ventana-aviso i{color:var(--primary);margin-top:.1rem}
-.ventana-aviso.warn{background:rgba(180,83,9,.08);border-color:rgba(180,83,9,.26);color:var(--warn)}
-.badge-ventana{display:inline-flex;align-items:center;gap:.22rem;font-size:.61rem;font-weight:800;padding:.12rem .4rem;border-radius:999px;white-space:nowrap;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
-.badge-ventana.ok{background:rgba(47,125,79,.1);color:var(--ok);border-color:rgba(47,125,79,.28)}
-.badge-ventana.warn{background:rgba(180,83,9,.12);color:var(--warn);border-color:rgba(180,83,9,.28)}
-.badge-rigor{display:inline-flex;align-items:center;gap:.22rem;font-size:.6rem;font-weight:800;padding:.1rem .38rem;border-radius:999px;background:#fef3c7;color:#78350f;border:1px solid #fbbf24;white-space:nowrap}
-body.dark .badge-rigor{background:rgba(120,53,15,.35);color:#fbbf24}
-.badge-rigor.ok{background:rgba(47,125,79,.1);color:var(--ok);border-color:rgba(47,125,79,.28)}
-.historial{display:flex;flex-direction:column;gap:.5rem}
-.historial .fila-hist{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:center;padding:.6rem .75rem;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
-.historial .fila-hist.actual{border-color:rgba(13,92,99,.38);background:var(--grad-soft)}
-.historial .h-nombre{font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
-.historial .h-meta{font-size:.68rem;color:var(--muted);margin-top:.25rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
-.historial .h-nota{text-align:right;font-family:var(--font-display);font-size:1.05rem;font-weight:700;white-space:nowrap}
-.historial .h-nota small{display:block;font-family:var(--font);font-size:.62rem;color:var(--muted);font-weight:600}
-.historial .h-vacio{font-size:.78rem;color:var(--muted);padding:.3rem 0}
-.control-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;padding:.7rem .9rem;margin-top:.8rem;font-size:.76rem;color:var(--muted)}
-.control-bar strong{color:var(--ink)}
-.control-bar .sep{margin-left:auto}
-.tipo-tag{font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:.1rem .35rem;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--muted);white-space:nowrap}
-.tipo-tag.coe{color:var(--primary);border-color:rgba(13,92,99,.32)}
-.tipo-tag.auto{color:var(--ok);border-color:rgba(47,125,79,.3)}
-.tipo-tag.hetero{color:var(--accent);border-color:rgba(194,65,12,.3)}
-.crit-lista .crit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem .6rem;align-items:center;font-size:.73rem;padding:.42rem .55rem;border-radius:8px;background:var(--surface-2)}
-.crit-lista .crit.off{opacity:.6}
-.crit-lista .c-nombre{font-weight:700;display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
-.crit-lista .c-pts{font-weight:800;white-space:nowrap}
-.crit-lista .c-pts small{font-weight:600;color:var(--muted)}
-.select-estado{font-family:inherit;font-size:.7rem;font-weight:700;padding:.32rem .35rem;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);max-width:140px}
-.select-estado[data-estado="Ausente"]{border-color:rgba(179,38,30,.42);color:var(--danger)}
-.select-estado[data-estado="NoExpuso"]{border-color:rgba(180,83,9,.42);color:var(--warn)}
-.mini-titulo.hist{display:flex;align-items:center;gap:.4rem}
-.monitor-shell{padding:1rem 1.1rem}
-.monitor-summary{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
-.monitor-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:1rem;margin-top:.5rem}
-.monitor-panel{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:.7rem .85rem}
-.monitor-panel h4{font-family:var(--font);font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.5rem;display:flex;align-items:center;gap:.4rem}
-.monitor-ev{display:flex;align-items:flex-start;gap:.5rem;padding:.45rem .3rem;border-bottom:1px solid var(--line);font-size:.74rem}
-.monitor-ev:last-child{border-bottom:0}
-.monitor-ev .avatar-sm{width:26px;height:26px;font-size:.62rem}
-.monitor-ev .ev-body{flex:1;min-width:0}
-.monitor-ev .ev-line{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap}
-.monitor-ev .ev-line strong{font-weight:700}
-.monitor-ev .ev-meta{color:var(--muted);font-size:.65rem;margin-top:.1rem}
-.monitor-ev .ev-score{font-weight:800;white-space:nowrap;font-size:.78rem}
-.monitor-vacio{padding:1rem .3rem;text-align:center;color:var(--muted);font-size:.76rem}
-.monitor-status{display:inline-flex;align-items:center;gap:.3rem;font-size:.66rem;font-weight:700;color:var(--ok)}
-.monitor-status.live .dot{animation:pulse 1.4s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.rigor-niveles{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:.6rem 0}
-.rigor-nivel{padding:.7rem .8rem;border:2px solid var(--line);border-radius:11px;background:var(--surface);cursor:pointer;transition:.16s ease}
-.rigor-nivel:hover{border-color:var(--primary-2)}
-.rigor-nivel.activo{border-color:var(--primary);background:var(--grad-soft)}
-.rigor-nivel h4{font-family:var(--font);font-size:.82rem;font-weight:800;margin-bottom:.25rem}
-.rigor-nivel p{font-size:.7rem;color:var(--muted);line-height:1.4}
-.skeleton{background:linear-gradient(90deg,var(--surface-2) 0%,var(--line) 50%,var(--surface-2) 100%);background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:6px;height:1em;display:inline-block}
-@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.sync-flash{position:fixed;top:1rem;right:1rem;z-index:140;background:var(--ok);color:#fff;padding:.4rem .8rem;border-radius:8px;font-size:.75rem;font-weight:700;box-shadow:var(--shadow);opacity:0;transition:opacity .2s;pointer-events:none}
-.sync-flash.on{opacity:1}
-@media (max-width:1100px){.explorar-top{grid-template-columns:repeat(3,minmax(0,1fr))}.acceso-grid,.conexion-grid{grid-template-columns:1fr 1fr;gap:1.4rem}.explorar-shell{grid-template-columns:190px minmax(0,1fr)}.monitor-grid{grid-template-columns:1fr}.rigor-niveles{grid-template-columns:1fr}}
-@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.rail{position:sticky;top:0;height:auto;min-width:0;flex-direction:row;align-items:center;gap:.6rem;padding:.5rem .7rem;border-right:0;border-bottom:1px solid var(--rail-line)}.tabs{flex:1 1 auto;min-width:0}.rail-nav{flex:1 1 auto;min-width:0}body.modo-alumno .brand{display:none}body.modo-alumno .rail-foot{flex:0 0 auto}body.modo-alumno .pill-conexion{max-width:46px;padding:.45rem .3rem}body.modo-alumno .pill-conexion span{display:none}.rail-brand{padding:0}.brand small,.rail-label,.rail-note,.rail-tools .rail-caption{display:none}.tabs{flex-direction:row;overflow-x:auto;gap:.2rem}.tab{width:auto;white-space:nowrap;padding:.5rem .7rem}.tab.active::before{left:20%;right:20%;top:auto;bottom:0;width:auto;height:2px}.rail-foot{margin:0 0 0 auto;flex-direction:row;align-items:center}.pill-conexion{max-width:170px}.eval-grid{grid-template-columns:290px minmax(0,1fr)}.bottom-grid{grid-template-columns:1fr}.stats-4{grid-template-columns:repeat(2,1fr)}.split-admin{grid-template-columns:1fr}.explorar-shell{grid-template-columns:1fr}.explorar-nav{flex-direction:row;flex-wrap:wrap}.explorar-nav button{flex:0 0 auto}}
-@media (max-width:820px){.acceso-grid,.conexion-grid{grid-template-columns:1fr}.eval-grid{grid-template-columns:1fr}.lista{max-height:280px}.vacio{min-height:220px}.stats-3{grid-template-columns:1fr}.stat-card .btn{margin-left:0}.sync-actions{margin-left:0;width:100%}.toolbar-right{margin-left:0}.brand h1{font-size:.95rem}.explorar-top{grid-template-columns:repeat(2,minmax(0,1fr))}body.modo-alumno .rail{padding:.45rem .6rem}body.modo-alumno .welcome{padding:.9rem 1rem}body.modo-alumno .welcome .btn{width:auto}.eval-grid{gap:.7rem;margin-top:.7rem}.panel-lista .panel-head{padding:.7rem .8rem}.panel-lista .lista{flex-direction:row;gap:.5rem;overflow-x:auto;overflow-y:hidden;max-height:none;padding:.55rem;scroll-snap-type:x proximity}.panel-lista .item-alumno{flex:0 0 152px;flex-direction:column;align-items:flex-start;gap:.35rem;border:1px solid var(--line);scroll-snap-align:start}.panel-lista .item-alumno .info{width:100%}.panel-lista .item-alumno .chev{display:none}.panel-detalle{scroll-margin-top:68px}#detalle{padding:.9rem .85rem 1rem}.detalle-head h3{font-size:.95rem}.detalle-head p{display:none}.segmentado label{height:38px;font-weight:700}.panel-detalle .btn-block{width:100%}}
-@media (max-width:560px){.wrap{width:calc(100% - 1.4rem)}.vista{padding-top:1.1rem}.card{padding:1rem;border-radius:14px}.welcome{padding:1.1rem 1.15rem}.welcome .btn{width:100%}.stats-4{grid-template-columns:1fr 1fr;gap:.6rem}.stat-mini{padding:.8rem}.stat-mini .num{font-size:1.3rem}.segmentado label{height:28px;font-size:.66rem}.segmentado{gap:3px;padding:4px}.criterio-head h4{font-size:.8rem}.desglose .fila{grid-template-columns:76px 1fr 44px}.detalle-head{flex-wrap:wrap}.detalle-head .estado{margin-left:0}.brand-ico{width:36px;height:36px;font-size:.9rem}.gate-card{padding:1.5rem 1.1rem}.admin-form .campo.chico{flex:1}.hero h1{font-size:1.9rem}.estado-opts button{font-size:.62rem;min-height:40px}.historial .fila-hist{grid-template-columns:minmax(0,1fr) auto}.control-bar .sep{margin-left:0}}
-@media (min-width:1001px){body.modo-alumno .app{grid-template-columns:92px minmax(0,1fr)}body.modo-alumno .rail{padding:1rem .5rem 1.1rem;align-items:center;gap:.9rem}body.modo-alumno .rail-brand{flex-direction:column;gap:0;padding:0}body.modo-alumno .brand{display:none}body.modo-alumno .rail-label{display:none}body.modo-alumno .tabs{width:100%;align-items:center}body.modo-alumno .tab{flex-direction:column;gap:.28rem;justify-content:center;padding:.55rem .2rem}body.modo-alumno .tab span{display:none}body.modo-alumno .tab i{font-size:.95rem}body.modo-alumno .tab.active::before{left:24%;right:24%;top:auto;bottom:0;width:auto;height:2px}body.modo-alumno .rail-foot{align-items:center;width:100%}body.modo-alumno .rail-note{display:none}body.modo-alumno .pill-conexion{width:44px;height:34px;padding:0;justify-content:center}body.modo-alumno .pill-conexion span{display:none}body.modo-alumno .rail-tools{justify-content:center;width:100%}body.modo-alumno .rail-tools .rail-caption{display:none}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
-</style>
-</head>
+.nota-hero{text-align:center;padding:1rem;border-radius:13px;background:var(--grad-soft);margin-bottom:.8rem}.nota-hero .lbl{font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}.nota-hero .num{font-family:var(--font-display);font-size:2.5rem;font-weight:600}.nota-hero .num small{font-size:.95rem;color:var(--muted)}
+.desglose{display:flex;flex-direction:column;gap:.55rem}.desglose .fila{display:grid;grid-template-columns:88px 1fr 54px;align-items:center;gap:.6rem;font-size:.74rem}.desglose .barra{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}.desglose .barra span{display:block;height:100%;background:var(--grad)}
+.gate{display:grid;place-items:center;padding:2.2rem 0 3rem}.gate-card{width:min(430px,100%);text-align:center;padding:2rem 1.6rem;border-radius:18px;box-shadow:var(--shadow)}
+.toolbar{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.8rem .9rem;margin-bottom:1rem}.pills{display:flex;gap:.35rem;flex-wrap:wrap}.pill-sec{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:999px;padding:.42rem .75rem;font-size:.76rem;font-weight:700;cursor:pointer}.pill-sec.active{background:var(--grad);color:#fff;border-color:transparent}
+table.tabla{width:100%;border-collapse:collapse;min-width:820px}table.tabla th{text-align:left;font-size:.64rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:.72rem .7rem;background:var(--surface-2);border-bottom:1px solid var(--line)}table.tabla td{padding:.7rem;border-bottom:1px solid var(--line);font-size:.8rem}.tabla-scroll{overflow-x:auto}
+.nota-badge{display:inline-flex;align-items:baseline;gap:.18rem;font-weight:600;font-size:1rem;padding:.18rem .45rem;border-radius:7px;background:var(--surface-2);border:1px solid var(--line)}.nota-badge.ok{background:rgba(47,125,79,.1);color:#26624a}
+.admin-tabs{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.9rem}.admin-tabs button{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:.45rem .8rem;font-size:.75rem;font-weight:700;cursor:pointer}.admin-tabs button.active{background:var(--grad);color:#fff;border-color:transparent}
+.admin-form{display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem}.admin-form .campo{margin:0;flex:1;min-width:150px}.admin-form .campo.chico{flex:0 0 100px}
+.fila-admin{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;margin-bottom:.45rem}
+.modal{position:fixed;inset:0;z-index:90;background:rgba(8,14,18,.55);display:flex;align-items:center;justify-content:center;padding:1rem}.modal-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;width:min(650px,100%);max-height:90vh;overflow-y:auto;padding:1.4rem}.modal-x{position:absolute;top:.7rem;right:.7rem;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.loading{position:fixed;inset:0;z-index:120;background:rgba(10,16,20,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;color:#fff}.spinner{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.22);border-top-color:#f0b27f;animation:girar .8s linear infinite}@keyframes girar{to{transform:rotate(360deg)}}
+.toasts{position:fixed;right:1rem;bottom:1rem;z-index:130;display:flex;flex-direction:column;gap:.5rem}.toast{display:flex;gap:.55rem;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:10px;padding:.7rem .8rem;font-size:.8rem;box-shadow:var(--shadow)}
+.app-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-size:.72rem;padding:1.6rem .3rem 1.8rem;margin-top:1.6rem;border-top:1px solid var(--line)}
+@media(max-width:1000px){.app{grid-template-columns:1fr}.rail{position:sticky;height:auto;flex-direction:row;align-items:center}.brand small,.rail-label,.rail-note,.rail-tools .rail-caption{display:none}.tabs{flex-direction:row;overflow-x:auto}.tab{width:auto;white-space:nowrap}.rail-foot{margin:0 0 0 auto;flex-direction:row}.eval-grid{grid-template-columns:1fr}.bottom-grid{grid-template-columns:1fr}}
+@media(max-width:820px){.acceso-grid{grid-template-columns:1fr}.stats-3{grid-template-columns:1fr}}
+@media(max-width:560px){.wrap{width:calc(100% - 1.4rem)}.card{padding:1rem}.segmentado label{height:28px;font-size:.66rem}}
+</style></head>
 <body>
 <div class="app">
-  <aside class="rail">
-    <div class="rail-brand">
-      <div class="brand-ico"><i class="fa-solid fa-layer-group"></i></div>
-      <div class="brand"><h1>Evaluaciones <span>JD</span></h1><small>Profesor JD</small></div>
-    </div>
-    <div class="rail-nav">
-      <div class="rail-label">Módulos</div>
-      <nav class="tabs" role="tablist" aria-label="Módulos">
-        <button class="tab active" data-vista="alumno" role="tab" aria-selected="true"><i class="fa-solid fa-user-graduate"></i><span>Alumno</span></button>
-        <button class="tab" data-vista="docente" role="tab" aria-selected="false"><i class="fa-solid fa-chalkboard-user"></i><span>Docente</span></button>
-        <button class="tab" data-vista="explorar" role="tab" aria-selected="false"><i class="fa-solid fa-table-list"></i><span>Explorar Excel</span></button>
-        <button class="tab" data-vista="datos" role="tab" aria-selected="false"><i class="fa-solid fa-right-left"></i><span>Datos</span></button>
-      </nav>
-    </div>
-    <div class="rail-foot">
-      <div class="rail-note"><i class="fa-solid fa-lock" id="railNotaIcono"></i><span id="railNota">Lectura por defecto. El Excel solo cambia si activas la escritura.</span></div>
-      <div class="pill-conexion off" id="pillConexion" title="Estado del Excel"><i class="fa-solid fa-circle"></i><span id="pillConexionTexto">Sin conectar</span></div>
-      <div class="rail-tools">
-        <button class="icon-btn" id="btnTema" aria-label="Cambiar tema" title="Modo claro / oscuro"><i class="fa-solid fa-moon"></i></button>
-        <span class="rail-caption">Tema claro / oscuro</span>
-      </div>
-    </div>
-  </aside>
-  <div class="workspace">
-    <main class="wrap">
-      <section id="vistaAlumno" class="vista">
-        <div id="alumnoAcceso" class="acceso-grid">
-          <div class="hero">
-            <span class="eyebrow"><i class="fa-solid fa-compass"></i> Evaluación entre pares</span>
-            <h1>Evaluar a tu clase,<br><span>sin planillas ni enredos.</span></h1>
-            <p>Puntúa a tus compañeros, completa tu autoevaluación y consulta tu nota. Puedes evaluar cuando quieras: todas las evaluaciones cuentan.</p>
-            <div class="fuente-chip" id="fuentePublica"><i class="fa-solid fa-circle-notch fa-spin"></i><span>Preparando tu evaluación…</span></div>
-            <ol class="pasos">
-              <li><span>1</span> Elige tu sección y tu nombre.</li>
-              <li><span>2</span> Puntúa de 0 a 10 a cada compañero.</li>
-              <li><span>3</span> Completa tu autoevaluación y mira tu nota.</li>
-            </ol>
-            <button class="btn btn-outline" data-action="ir-docente" style="margin-top:1.3rem"><i class="fa-solid fa-chalkboard-user"></i> Soy docente: conectar mi Excel</button>
-          </div>
-          <div class="card card-acceso">
-            <div class="card-head">
-              <div class="ico-tile"><i class="fa-solid fa-user-graduate"></i></div>
-              <div><h2>Ingreso del alumno</h2><p>Tu docente conecta el Excel y tú solo eliges tu nombre.</p></div>
-            </div>
-            <div id="avisoAlumno" class="aviso hidden"></div>
-            <label class="campo"><span>Sección</span><select id="selSeccion"><option value="">Selecciona una sección…</option></select></label>
-            <label class="campo"><span>Tu nombre</span><select id="selAlumno"><option value="">Primero elige la sección…</option></select></label>
-            <button class="btn btn-primary btn-block" data-action="entrar-alumno">Entrar a evaluar <i class="fa-solid fa-arrow-right"></i></button>
-            <p class="nota-pie"><i class="fa-solid fa-lock"></i> Tu nombre se recuerda solo en este dispositivo.</p>
-          </div>
-        </div>
-        <div id="alumnoPanel" class="hidden">
-          <div class="welcome">
-            <div class="welcome-main">
-              <div class="avatar-lg" id="avatarAlumno">A</div>
-              <div>
-                <h2>Hola, <span id="nombreAlumno"></span></h2>
-                <div class="welcome-chips">
-                  <span class="chip-light"><i class="fa-solid fa-users"></i><span id="seccionAlumno"></span></span>
-                  <span class="chip-light"><i class="fa-solid fa-clipboard-list"></i><span id="actividadAlumno"></span></span>
-                  <span class="chip-light" id="chipEstadoAlumno"><i class="fa-solid fa-user-check"></i><span id="estadoAlumno">Asistió y expuso</span></span>
-                </div>
-              </div>
-            </div>
-            <button class="btn btn-ghost-light" data-action="salir-alumno"><i class="fa-solid fa-arrow-right-from-bracket"></i> Salir</button>
-          </div>
-          <div class="stats-3">
-            <div class="card stat-card">
-              <div class="ring">
-                <svg viewBox="0 0 58 58" aria-hidden="true">
-                  <defs><linearGradient id="gradRing" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0d5c63"></stop><stop offset="100%" stop-color="#c2410c"></stop></linearGradient></defs>
-                  <circle class="bg" cx="29" cy="29" r="23"></circle>
-                  <circle class="fg" id="ringFill" cx="29" cy="29" r="23" stroke-dasharray="144.51" stroke-dashoffset="144.51"></circle>
-                </svg>
-                <span id="ringLabel">0%</span>
-              </div>
-              <div><h3>Progreso de coevaluación</h3><p id="progresoTexto">Aún no has evaluado a nadie.</p></div>
-            </div>
-            <div class="card stat-card">
-              <div class="mini-ico teal"><i class="fa-solid fa-pen-to-square"></i></div>
-              <div><h3>Autoevaluación</h3><p id="autoEstado">Pendiente</p></div>
-              <button class="btn btn-soft btn-sm" data-action="ir-auto">Completar</button>
-            </div>
-            <div class="card stat-card">
-              <div class="mini-ico amber"><i class="fa-solid fa-medal"></i></div>
-              <div><h3>Mi nota</h3><p id="notaEstado">Aún sin calcular</p></div>
-              <button class="btn btn-soft btn-sm" data-action="calcular-nota">Calcular</button>
-            </div>
-          </div>
-          <div class="eval-grid">
-            <div class="card panel-lista">
-              <div class="panel-head">
-                <h3><i class="fa-solid fa-users"></i> Compañeros <span class="count" id="contador">0/0</span></h3>
-                <label class="buscador"><i class="fa-solid fa-magnifying-glass"></i><input id="buscador" type="search" placeholder="Buscar compañero…" aria-label="Buscar compañero"></label>
-                <label class="check-line"><input type="checkbox" id="soloPendientes"> Mostrar solo pendientes</label>
-              </div>
-              <div id="listaCompaneros" class="lista"></div>
-            </div>
-            <div class="card panel-detalle">
-              <div id="detalleVacio" class="vacio"><i class="fa-solid fa-hand-pointer"></i><h4>Selecciona un compañero</h4><p>Haz clic en un nombre de la lista para puntuarlo en cada criterio.</p></div>
-              <div id="detalle" class="hidden">
-                <div class="detalle-head">
-                  <div class="avatar-md" id="detalleAvatar">C</div>
-                  <div><h3 id="detalleNombre">—</h3><p>Asigna un puntaje de 0 a 10 en cada criterio.</p></div>
-                  <span class="estado" id="detalleEstado">Pendiente</span>
-                </div>
-                <div id="criteriosDetalle"></div>
-                <div class="mini-titulo" style="margin-top:.9rem"><i class="fa-solid fa-clipboard-check"></i> ¿Qué pasó con este compañero?</div>
-                <div class="estado-opts" id="estadoPeer" role="group" aria-label="Asistencia del compañero">
-                  <button type="button" class="active" data-action="estado-peer" data-estado="Asistio"><i class="fa-solid fa-check"></i> Asistió y expuso</button>
-                  <button type="button" data-action="estado-peer" data-estado="NoExpuso"><i class="fa-solid fa-microphone-slash"></i> Evaluó, no expuso</button>
-                  <button type="button" data-action="estado-peer" data-estado="Ausente"><i class="fa-solid fa-user-slash"></i> No se presentó</button>
-                </div>
-                <label class="campo"><span>Comentario <em>(opcional)</em></span><textarea id="comentario" rows="2" maxlength="500" placeholder="Algo que quieras destacar…"></textarea></label>
-                <button class="btn btn-success btn-block" data-action="guardar-peer" id="btnGuardarPeer"><i class="fa-solid fa-paper-plane"></i> Guardar evaluación</button>
-              </div>
-            </div>
-          </div>
-          <div class="bottom-grid">
-            <div class="card" id="cardAuto">
-              <div class="panel-head with-actions"><h3><i class="fa-solid fa-pen-to-square"></i> Autoevaluación</h3><span class="badge-soft">0 a 10</span></div>
-              <div id="criteriosAuto"></div>
-              <button class="btn btn-primary btn-block" data-action="guardar-auto"><i class="fa-solid fa-floppy-disk"></i> Guardar autoevaluación</button>
-            </div>
-            <div class="card" id="cardNota">
-              <div class="panel-head with-actions"><h3><i class="fa-solid fa-medal"></i> Mi nota</h3><span class="badge-soft" id="notaBadge">Sin calcular</span></div>
-              <div id="notaVista" class="nota-vacia"><i class="fa-solid fa-calculator"></i><p>Pulsa “Calcular” para ver tu nota y el desglose.</p></div>
-              <div id="notaDetalle" class="hidden"></div>
-              <button class="btn btn-soft btn-block" data-action="calcular-nota">Calcular mi nota</button>
-              <button class="btn btn-outline btn-block hidden" id="btnPDFAlumno" data-action="pdf-alumno"><i class="fa-solid fa-file-pdf"></i> Descargar reporte PDF</button>
-            </div>
-          </div>
-          <div class="card" id="cardHistorial" style="margin-top:1rem">
-            <div class="panel-head with-actions"><h3><i class="fa-solid fa-clock-rotate-left"></i> Mis actividades anteriores</h3><span class="badge-soft" id="historialBadge">0</span></div>
-            <div id="historialLista" class="historial"></div>
-          </div>
-        </div>
-      </section>
-      <section id="vistaDocente" class="vista hidden">
-        <div id="docenteAcceso" class="gate">
-          <div class="card gate-card">
-            <div class="ico-tile lg"><i class="fa-solid fa-chalkboard-user"></i></div>
-            <h2>Acceso docente</h2>
-            <p>Introduce la contraseña del docente para gestionar el Excel, la actividad y las secciones.</p>
-            <form id="formClave" novalidate>
-              <label class="campo"><span>Contraseña</span><input id="claveDocente" type="password" autocomplete="current-password" inputmode="numeric" placeholder="••••"></label>
-              <button class="btn btn-primary btn-block" type="submit"><i class="fa-solid fa-lock-open"></i> Entrar</button>
-              <p class="nota-pie" style="justify-content:center"><i class="fa-solid fa-shield-halved"></i> Solo el docente puede cambiar la configuración.</p>
-            </form>
-          </div>
-        </div>
-        <div id="docentePanel" class="hidden">
-          <div class="card admin">
-            <div class="admin-head"><h2><i class="fa-solid fa-gear"></i> Panel docente</h2><span class="badge-soft" id="docenteSeccionChip">Actividad actual</span></div>
-            <div class="admin-tabs" role="tablist" aria-label="Panel docente">
-              <button class="active" data-subvista="panel" role="tab">Panel</button>
-              <button data-subvista="conexiones" role="tab">Datos y conexiones</button>
-              <button data-subvista="config" role="tab">Actividad y criterios</button>
-              <button data-subvista="cursos" role="tab">Cursos y secciones</button>
-              <button data-subvista="alumnos" role="tab">Alumnos</button>
-              <button data-subvista="resultados" role="tab">Resultados</button>
-            </div>
-            <div id="subPanel" class="subvista">
-              <div class="stats-4">
-                <div class="stat-mini card"><i class="fa-solid fa-users ico"></i><div class="num" id="stAlumnos">0</div><div class="lbl">Alumnos</div><div class="mini-foot" id="stAlumnosSub">—</div></div>
-                <div class="stat-mini card teal"><i class="fa-solid fa-clipboard-check ico"></i><div class="num" id="stEvaluaciones">0</div><div class="lbl">Evaluaciones</div><div class="mini-foot" id="stEvaluacionesSub">—</div></div>
-                <div class="stat-mini card amber"><i class="fa-solid fa-user-check ico"></i><div class="num" id="stAutoevaluaciones">0</div><div class="lbl">Autoevaluaciones</div><div class="mini-foot" id="stAutoevaluacionesSub">—</div></div>
-                <div class="stat-mini card"><i class="fa-solid fa-medal ico"></i><div class="num" id="stPromedio">—</div><div class="lbl">Promedio</div><div class="mini-foot" id="stPromedioSub">—</div></div>
-              </div>
-              <div class="card requisitos">
-                <h3><i class="fa-solid fa-list-check"></i> Siguiente paso sugerido</h3>
-                <p id="siguientePaso" style="color:var(--muted);font-size:.85rem;line-height:1.5">Conecta el Excel para empezar.</p>
-                <div class="admin-form" style="margin-top:.9rem">
-                  <button class="btn btn-primary" data-action="ir-conexiones"><i class="fa-solid fa-right-left"></i> Ir a Datos y conexiones</button>
-                  <button class="btn btn-soft" data-action="ir-config"><i class="fa-solid fa-gear"></i> Configurar actividad</button>
-                  <button class="btn btn-outline" data-action="salir-docente"><i class="fa-solid fa-arrow-right-from-bracket"></i> Cerrar sesión docente</button>
-                </div>
-              </div>
-            </div>
-            <div id="subConexiones" class="subvista hidden">
-              <div class="conexion-grid">
-                <div class="card conexion-card">
-                  <div class="card-head"><div class="ico-tile"><i class="fa-solid fa-right-left"></i></div><div><h2>Datos y conexiones</h2><p>Conecta el Excel donde se guardan alumnos, secciones, actividades y evaluaciones.</p></div></div>
-                  <div id="avisoConexion" class="aviso hidden"></div>
-                  <div class="campo"><span>URL del Excel</span><input id="urlExcel" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off"></div>
-                  <div class="campo"><span>Nombre de la hoja</span><input id="nombreHoja" type="text" placeholder="Hoja 1" autocomplete="off"></div>
-                  <div class="campo"><span>Contraseña del docente</span><input id="claveNueva" type="password" placeholder="Si la dejas vacía, no cambia"></div>
-                  <div class="campo"><span>URL de la API (Apps Script)</span><input id="urlAPI" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
-                  <p class="nota-pie"><i class="fa-solid fa-circle-info"></i> La URL de la API es la misma que usa esta página para hablar con tu Excel.</p>
-                  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem">
-                    <button class="btn btn-primary" data-action="guardar-conexion"><i class="fa-solid fa-floppy-disk"></i> Guardar conexión</button>
-                    <button class="btn btn-soft" data-action="probar-conexion"><i class="fa-solid fa-plug"></i> Probar conexión</button>
-                    <button class="btn btn-outline" data-action="cargar-datos"><i class="fa-solid fa-rotate"></i> Recargar datos</button>
-                  </div>
-                  <div class="mini-hojas" id="miniHojas"></div>
-                </div>
-                <div class="card requisitos">
-                  <h3><i class="fa-solid fa-circle-check"></i> Requisitos del Excel</h3>
-                  <ul>
-                    <li><strong>Alumnos:</strong> Sección, Nombre, Correo, Estado.</li>
-                    <li><strong>Secciones:</strong> Nombre, Actividad, Activa.</li>
-                    <li><strong>Actividades:</strong> Nombre, Criterios, Peso.</li>
-                    <li><strong>Evaluaciones:</strong> Evaluador, Evaluado, Criterio, Puntaje, Fecha.</li>
-                  </ul>
-                  <p class="nota-pie"><i class="fa-solid fa-lightbulb"></i> Si tu Excel está vacío, la app puede crear las hojas y las columnas por ti.</p>
-                  <button class="btn btn-outline btn-block" data-action="crear-hojas"><i class="fa-solid fa-table"></i> Crear hojas y columnas</button>
-                </div>
-              </div>
-            </div>
-            <div id="subConfig" class="subvista hidden">
-              <div class="card admin-card">
-                <h3>Actividad actual</h3>
-                <div class="admin-form">
-                  <label class="campo"><span>Actividad</span><select id="selActividad"></select></label>
-                  <label class="campo chico"><span>Peso total</span><input id="pesoActividad" type="number" min="0" max="100" step="1" value="100"></label>
-                  <button class="btn btn-primary" data-action="guardar-actividad"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
-                </div>
-                <div class="mini-titulo">Criterios de la actividad</div>
-                <div class="crit-lista" id="listaCriterios"></div>
-                <div class="admin-form" style="margin-top:.8rem">
-                  <label class="campo"><span>Nuevo criterio</span><input id="nuevoCriterio" type="text" placeholder="Ej. Participación"></label>
-                  <label class="campo chico"><span>Peso</span><input id="pesoCriterio" type="number" min="0" max="100" value="10"></label>
-                  <label class="campo chico"><span>Tipo</span><select id="tipoCriterio"><option value="coe">Coevaluación</option><option value="auto">Autoevaluación</option><option value="hetero">Heteroevaluación</option></select></label>
-                  <button class="btn btn-soft" data-action="agregar-criterio"><i class="fa-solid fa-plus"></i> Agregar</button>
-                </div>
-              </div>
-              <div class="card admin-card">
-                <h3>Rigor de calificación</h3>
-                <p style="color:var(--muted);font-size:.82rem;line-height:1.5">Elige qué tan estricta es la conversión de puntaje a nota. Esto solo afecta cómo se muestra la nota, no borra evaluaciones.</p>
-                <div class="rigor-niveles" id="rigorNiveles"></div>
-              </div>
-            </div>
-            <div id="subCursos" class="subvista hidden">
-              <div class="card admin-card">
-                <h3>Secciones</h3>
-                <div class="admin-form">
-                  <label class="campo"><span>Nueva sección</span><input id="nuevaSeccion" type="text" placeholder="Ej. Sección A"></label>
-                  <button class="btn btn-soft" data-action="agregar-seccion"><i class="fa-solid fa-plus"></i> Agregar sección</button>
-                </div>
-                <div id="listaSecciones"></div>
-              </div>
-              <div class="card admin-card">
-                <h3>Actividades</h3>
-                <div class="admin-form">
-                  <label class="campo"><span>Nueva actividad</span><input id="nuevaActividad" type="text" placeholder="Ej. Exposición 1"></label>
-                  <button class="btn btn-soft" data-action="agregar-actividad"><i class="fa-solid fa-plus"></i> Agregar actividad</button>
-                </div>
-                <div id="listaActividades"></div>
-              </div>
-            </div>
-            <div id="subAlumnos" class="subvista hidden">
-              <div class="card admin-card">
-                <h3>Agregar alumno</h3>
-                <div class="admin-form">
-                  <label class="campo"><span>Sección</span><select id="selSeccionAlumno"></select></label>
-                  <label class="campo"><span>Nombre completo</span><input id="nombreNuevoAlumno" type="text" placeholder="Nombre y apellido"></label>
-                  <label class="campo"><span>Correo (opcional)</span><input id="correoNuevoAlumno" type="text" placeholder="correo@ejemplo.com"></label>
-                  <button class="btn btn-primary" data-action="agregar-alumno"><i class="fa-solid fa-user-plus"></i> Agregar</button>
-                </div>
-                <div class="mini-titulo">Importar muchos alumnos</div>
-                <label class="campo"><span>Pega nombres, uno por línea</span><textarea id="importarAlumnos" rows="4" placeholder="Ana López&#10;Carlos Pérez&#10;María García"></textarea></label>
-                <button class="btn btn-soft" data-action="importar-alumnos"><i class="fa-solid fa-upload"></i> Importar lista</button>
-              </div>
-              <div class="card admin-card"><h3>Alumnos registrados</h3><div id="listaAlumnosAdmin"></div></div>
-            </div>
-            <div id="subResultados" class="subvista hidden">
-              <div class="card admin-card">
-                <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
-                  <h3 style="margin:0">Resultados y notas</h3>
-                  <span style="margin-left:auto"></span>
-                  <button class="btn btn-soft btn-sm" data-action="exportar-csv"><i class="fa-solid fa-file-csv"></i> Exportar CSV</button>
-                  <button class="btn btn-soft btn-sm" data-action="exportar-pdf"><i class="fa-solid fa-file-pdf"></i> Exportar PDF</button>
-                  <button class="btn btn-outline btn-sm" data-action="recalcular-notas"><i class="fa-solid fa-calculator"></i> Recalcular notas</button>
-                </div>
-                <div class="tabla-wrap" style="margin-top:.9rem"><div class="tabla-scroll"><table class="tabla"><thead><tr><th>Alumno</th><th>Sección</th><th>Coevaluación</th><th>Autoevaluación</th><th>Nota</th><th>Estado</th><th></th></tr></thead><tbody id="tablaResultados"></tbody></table></div></div>
-              </div>
-              <div class="card admin-card"><h3>Monitor en vivo</h3><div id="monitor"></div></div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section id="vistaExplorar" class="vista hidden">
-        <div class="card-head"><div class="ico-tile"><i class="fa-solid fa-table-list"></i></div><div><h2>Explorar Excel</h2><p>Revisa qué hay guardado en cada hoja, sin salir de aquí.</p></div></div>
-        <div class="explorar-top">
-          <div class="metric"><div class="k"><i class="fa-solid fa-users"></i> Alumnos</div><div class="v" id="expAlumnos">0</div></div>
-          <div class="metric"><div class="k"><i class="fa-solid fa-layer-group"></i> Secciones</div><div class="v" id="expSecciones">0</div></div>
-          <div class="metric"><div class="k"><i class="fa-solid fa-clipboard-list"></i> Actividades</div><div class="v" id="expActividades">0</div></div>
-          <div class="metric"><div class="k"><i class="fa-solid fa-pen"></i> Evaluaciones</div><div class="v" id="expEvaluaciones">0</div></div>
-          <div class="metric"><div class="k"><i class="fa-solid fa-medal"></i> Promedio</div><div class="v" id="expPromedio">—</div></div>
-        </div>
-        <div class="explorar-shell">
-          <div class="card explorar-nav" id="explorarNav"></div>
-          <div class="card explorar-contenido"><div class="explorar-barra"><h3 id="explorarTitulo">Hoja</h3><button class="btn btn-soft btn-sm" data-action="recargar-explorar"><i class="fa-solid fa-rotate"></i> Recargar</button></div><div id="explorarContenido"></div></div>
-        </div>
-      </section>
-      <section id="vistaDatos" class="vista hidden">
-        <div class="card-head"><div class="ico-tile"><i class="fa-solid fa-right-left"></i></div><div><h2>Datos</h2><p>Copia de seguridad, importación y limpieza. Solo el docente puede usar esta zona.</p></div></div>
-        <div class="card admin-card">
-          <h3>Copia de seguridad</h3>
-          <p style="color:var(--muted);font-size:.84rem;line-height:1.5">Descarga todo lo guardado en un archivo JSON. Puedes restaurarlo después en este mismo dispositivo.</p>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.9rem">
-            <button class="btn btn-primary" data-action="exportar-json"><i class="fa-solid fa-download"></i> Descargar copia</button>
-            <label class="btn btn-outline" style="cursor:pointer"><i class="fa-solid fa-upload"></i> Restaurar copia<input type="file" id="importarJSON" accept=".json,application/json" hidden></label>
-          </div>
-        </div>
-        <div class="card admin-card">
-          <h3>Zona de peligro</h3>
-          <p style="color:var(--muted);font-size:.84rem;line-height:1.5">Borra evaluaciones o reinicia todo. Esta acción no se puede deshacer.</p>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.9rem">
-            <button class="btn btn-danger" data-action="borrar-evaluaciones"><i class="fa-solid fa-trash"></i> Borrar evaluaciones</button>
-            <button class="btn btn-danger" data-action="reiniciar-todo"><i class="fa-solid fa-triangle-exclamation"></i> Reiniciar todo</button>
-          </div>
-        </div>
-        <div class="card admin-card"><h3>Diagnóstico</h3><div id="diagnostico"></div><button class="btn btn-outline" style="margin-top:.8rem" data-action="diagnostico"><i class="fa-solid fa-stethoscope"></i> Ejecutar diagnóstico</button></div>
-      </section>
-      <footer class="app-footer"><span><strong>Evaluaciones Profesor JD</strong> · Evaluación entre pares, autoevaluación y notas.</span><span class="footer-tag"><i class="fa-solid fa-circle-check"></i> Guardado en tu Excel</span></footer>
-    </main>
-  </div>
+<aside class="rail">
+<div class="rail-brand"><div class="brand-ico"><i class="fa-solid fa-layer-group"></i></div><div class="brand"><h1>Evaluaciones <span>JD</span></h1><small>Profesor JD</small></div></div>
+<div><div class="rail-label">Módulos</div><nav class="tabs">
+<button class="tab active" data-vista="alumno"><i class="fa-solid fa-user-graduate"></i><span>Alumno</span></button>
+<button class="tab" data-vista="docente"><i class="fa-solid fa-chalkboard-user"></i><span>Docente</span></button>
+<button class="tab" data-vista="explorar"><i class="fa-solid fa-table-list"></i><span>Explorar Excel</span></button>
+<button class="tab" data-vista="datos"><i class="fa-solid fa-right-left"></i><span>Datos</span></button>
+</nav></div>
+<div class="rail-foot">
+<div class="rail-note"><i class="fa-solid fa-lock"></i><span>Lectura por defecto. El Excel solo cambia si activas la escritura.</span></div>
+<div class="pill-conexion off" id="pillConexion"><i class="fa-solid fa-circle"></i><span id="pillTexto">Sin conectar</span></div>
+<div class="rail-tools"><button class="icon-btn" id="btnTema" title="Tema claro / oscuro"><i class="fa-solid fa-moon"></i></button><span class="rail-caption">Tema claro / oscuro</span></div>
+</div></aside>
+<div class="workspace"><main class="wrap">
+<section id="vistaAlumno" class="vista">
+<div id="alumnoAcceso" class="acceso-grid">
+<div class="hero"><span class="eyebrow"><i class="fa-solid fa-compass"></i> Evaluación entre pares</span><h1>Evaluar a tu clase,<br><span>sin planillas ni enredos.</span></h1><p>Puntúa a tus compañeros, completa tu autoevaluación y consulta tu nota. Puedes evaluar cuando quieras: todas las evaluaciones cuentan.</p><div class="fuente-chip" id="fuentePublica"><i class="fa-solid fa-circle-notch fa-spin"></i><span>Preparando tu evaluación…</span></div><ol class="pasos"><li><span>1</span> Elige tu sección y tu nombre.</li><li><span>2</span> Puntúa de 0 a 10 a cada compañero.</li><li><span>3</span> Completa tu autoevaluación y mira tu nota.</li></ol><button class="btn btn-outline" data-action="ir-docente" style="margin-top:1.3rem"><i class="fa-solid fa-chalkboard-user"></i> Soy docente: conectar mi Excel</button></div>
+<div class="card card-acceso"><div class="card-head"><div class="ico-tile"><i class="fa-solid fa-user-graduate"></i></div><div><h2>Ingreso del alumno</h2><p>Tu docente conecta el Excel y tú solo eliges tu nombre.</p></div></div><div id="avisoAlumno" class="aviso hidden"></div><label class="campo"><span>Sección</span><select id="selSeccion"><option value="">Selecciona una sección…</option></select></label><label class="campo"><span>Tu nombre</span><select id="selAlumno"><option value="">Primero elige la sección…</option></select></label><button class="btn btn-primary btn-block" data-action="entrar-alumno">Entrar a evaluar <i class="fa-solid fa-arrow-right"></i></button><p class="nota-pie"><i class="fa-solid fa-lock"></i> Tu nombre se recuerda solo en este dispositivo.</p></div>
 </div>
-<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><button class="modal-x" data-action="cerrar-modal" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button><div id="modalContenido"></div></div></div>
-<div id="loading" class="loading hidden"><div class="spinner"></div><span id="loadingTexto">Cargando…</span></div>
-<div class="toasts" id="toasts" aria-live="polite"></div>
-<div class="sync-flash" id="syncFlash">Sincronizado ✓</div>
+<div id="alumnoPanel" class="hidden">
+<div class="welcome"><div style="display:flex;align-items:center;gap:.9rem"><div class="avatar-lg" id="avatarAlumno">A</div><div><h2>Hola, <span id="nombreAlumno"></span></h2><div class="welcome-chips"><span class="chip-light" id="seccionAlumno"></span><span class="chip-light" id="actividadAlumno"></span><span class="chip-light"><i class="fa-solid fa-user-check"></i><span>Asistió y expuso</span></span></div></div></div><button class="btn btn-ghost-light" data-action="salir-alumno"><i class="fa-solid fa-arrow-right-from-bracket"></i> Salir</button></div>
+<div class="stats-3">
+<div class="card stat-card"><div class="ring"><svg viewBox="0 0 58 58"><circle class="bg" cx="29" cy="29" r="23"></circle><circle class="fg" id="ringFill" cx="29" cy="29" r="23" stroke-dasharray="144.51" stroke-dashoffset="144.51"></circle></svg><span id="ringLabel">0%</span></div><div><h3>Progreso de coevaluación</h3><p id="progresoTexto">Aún no has evaluado a nadie.</p></div></div>
+<div class="card stat-card"><div class="mini-ico"><i class="fa-solid fa-pen-to-square"></i></div><div><h3>Autoevaluación</h3><p id="autoEstado">Pendiente</p></div><button class="btn btn-soft btn-sm" data-action="ir-auto">Completar</button></div>
+<div class="card stat-card"><div class="mini-ico amber"><i class="fa-solid fa-medal"></i></div><div><h3>Mi nota</h3><p id="notaEstado">Aún sin calcular</p></div><button class="btn btn-soft btn-sm" data-action="calcular-nota">Calcular</button></div>
+</div>
+<div class="eval-grid">
+<div class="card panel-lista"><div class="panel-head"><h3><i class="fa-solid fa-users"></i> Compañeros <span class="count" id="contador">0/0</span></h3><label class="buscador"><i class="fa-solid fa-magnifying-glass"></i><input id="buscador" type="search" placeholder="Buscar compañero…"></label><label style="font-size:.8rem;color:var(--muted);display:flex;gap:.4rem;margin-top:.6rem"><input type="checkbox" id="soloPendientes"> Mostrar solo pendientes</label></div><div id="listaCompaneros" class="lista"></div></div>
+<div class="card panel-detalle"><div id="detalleVacio" class="vacio"><i class="fa-solid fa-hand-pointer"></i><h4>Selecciona un compañero</h4><p>Haz clic en un nombre de la lista para puntuarlo en cada criterio.</p></div><div id="detalle" class="hidden"><div class="detalle-head"><div class="avatar-md" id="detalleAvatar">C</div><div><h3 id="detalleNombre">—</h3><p>Asigna un puntaje de 0 a 10 en cada criterio.</p></div><span class="estado" id="detalleEstado">Pendiente</span></div><div id="criteriosDetalle"></div><label class="campo"><span>Comentario <em>(opcional)</em></span><textarea id="comentario" rows="2" placeholder="Algo que quieras destacar…"></textarea></label><button class="btn btn-success btn-block" data-action="guardar-peer"><i class="fa-solid fa-paper-plane"></i> Guardar evaluación</button></div></div>
+</div>
+<div class="bottom-grid">
+<div class="card" id="cardAuto"><div class="panel-head" style="display:flex;justify-content:space-between"><h3>Autoevaluación</h3><span class="badge-soft">0 a 10</span></div><div id="criteriosAuto"></div><button class="btn btn-primary btn-block" data-action="guardar-auto"><i class="fa-solid fa-floppy-disk"></i> Guardar autoevaluación</button></div>
+<div class="card"><div class="panel-head" style="display:flex;justify-content:space-between"><h3>Mi nota</h3><span class="badge-soft" id="notaBadge">Sin calcular</span></div><div id="notaVista" class="vacio" style="min-height:140px"><i class="fa-solid fa-calculator"></i><p>Pulsa “Calcular” para ver tu nota y el desglose.</p></div><div id="notaDetalle" class="hidden"></div><button class="btn btn-soft btn-block" data-action="calcular-nota">Calcular mi nota</button></div>
+</div></div></section>
+<section id="vistaDocente" class="vista hidden">
+<div id="docenteAcceso" class="gate"><div class="card gate-card"><div class="ico-tile lg"><i class="fa-solid fa-chalkboard-user"></i></div><h2>Acceso docente</h2><p class="muted" style="margin-bottom:1.3rem">Introduce la contraseña del docente para gestionar el Excel.</p><form id="formClave"><label class="campo" style="text-align:left"><span>Contraseña</span><input id="claveDocente" type="password" placeholder="••••"></label><button class="btn btn-primary btn-block" type="submit"><i class="fa-solid fa-lock-open"></i> Entrar</button></form></div></div>
+<div id="docentePanel" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.8rem"><h2><i class="fa-solid fa-gear" style="color:var(--accent)"></i> Panel docente</h2><span class="badge-soft" id="docenteChip">Actividad actual</span></div>
+<div class="admin-tabs"><button class="active" data-subvista="panel">Panel</button><button data-subvista="conexiones">Datos y conexiones</button><button data-subvista="config">Actividad y criterios</button><button data-subvista="cursos">Cursos y secciones</button><button data-subvista="alumnos">Alumnos</button><button data-subvista="resultados">Resultados</button></div>
+<div id="subPanel"><div class="stats-4"><div class="card" style="padding:1rem"><div style="font-size:1.6rem;font-family:var(--font-display)" id="stAlumnos">0</div><div class="muted" style="font-size:.7rem">Alumnos</div></div><div class="card" style="padding:1rem"><div style="font-size:1.6rem;font-family:var(--font-display)" id="stEvaluaciones">0</div><div class="muted" style="font-size:.7rem">Evaluaciones</div></div><div class="card" style="padding:1rem"><div style="font-size:1.6rem;font-family:var(--font-display)" id="stAuto">0</div><div class="muted" style="font-size:.7rem">Autoevaluaciones</div></div><div class="card" style="padding:1rem"><div style="font-size:1.6rem;font-family:var(--font-display)" id="stPromedio">—</div><div class="muted" style="font-size:.7rem">Promedio</div></div></div><p class="muted" id="siguientePaso">Conecta el Excel para empezar.</p><div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.9rem"><button class="btn btn-primary" data-action="ir-conexiones">Ir a Datos y conexiones</button><button class="btn btn-outline" data-action="salir-docente">Cerrar sesión docente</button></div></div>
+<div id="subConexiones" class="hidden"><div class="aviso">La URL de la API es la misma que usa esta página para hablar con tu Excel.</div><label class="campo"><span>URL del Excel</span><input id="urlExcel" type="url" placeholder="https://docs.google.com/spreadsheets/d/…"></label><label class="campo"><span>Nombre de la hoja</span><input id="nombreHoja" type="text" value="Hoja 1"></label><label class="campo"><span>Contraseña del docente</span><input id="claveNueva" type="password" placeholder="Si la dejas vacía, no cambia"></label><label class="campo"><span>URL de la API (Apps Script)</span><input id="urlAPI" type="url"></label><div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-primary" data-action="guardar-conexion">Guardar conexión</button><button class="btn btn-soft" data-action="probar-conexion">Probar conexión</button><button class="btn btn-outline" data-action="cargar-datos">Recargar datos</button></div><button class="btn btn-outline" data-action="crear-hojas" style="margin-top:.8rem">Crear hojas y columnas</button></div>
+<div id="subConfig" class="hidden"><label class="campo"><span>Actividad</span><select id="selActividad"></select></label><div id="listaCriterios"></div><label class="campo"><span>Nuevo criterio</span><input id="nuevoCriterio" type="text" placeholder="Ej. Participación"></label><button class="btn btn-soft" data-action="agregar-criterio">Agregar criterio</button></div>
+<div id="subCursos" class="hidden"><label class="campo"><span>Nueva sección</span><input id="nuevaSeccion" type="text"></label><button class="btn btn-soft" data-action="agregar-seccion">Agregar sección</button><div id="listaSecciones" style="margin-top:12px"></div><label class="campo" style="margin-top:16px"><span>Nueva actividad</span><input id="nuevaActividad" type="text"></label><button class="btn btn-soft" data-action="agregar-actividad">Agregar actividad</button><div id="listaActividades" style="margin-top:12px"></div></div>
+<div id="subAlumnos" class="hidden"><label class="campo"><span>Sección</span><select id="selSeccionAlumno"></select></label><label class="campo"><span>Nombre completo</span><input id="nombreNuevoAlumno" type="text"></label><label class="campo"><span>Correo (opcional)</span><input id="correoNuevoAlumno" type="text"></label><button class="btn btn-primary" data-action="agregar-alumno">Agregar alumno</button><label class="campo" style="margin-top:16px"><span>Pega nombres, uno por línea</span><textarea id="importarAlumnos" rows="4"></textarea></label><button class="btn btn-soft" data-action="importar-alumnos">Importar lista</button><div id="listaAlumnosAdmin" style="margin-top:12px"></div></div>
+<div id="subResultados" class="hidden"><div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-soft" data-action="exportar-csv">Exportar CSV</button><button class="btn btn-outline" data-action="recalcular-notas">Recalcular notas</button></div><div class="tabla-scroll" style="margin-top:12px"><table class="tabla"><thead><tr><th>Alumno</th><th>Sección</th><th>Coevaluación</th><th>Autoevaluación</th><th>Nota</th></tr></thead><tbody id="tablaResultados"></tbody></table></div><div id="monitor" style="margin-top:14px"></div></div>
+</div></div></section>
+<section id="vistaExplorar" class="vista hidden"><div class="card"><h2>Explorar Excel</h2><p class="muted">Revisa qué hay guardado en cada hoja.</p><p><strong id="expResumen"></strong></p><div id="explorarNav" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0"></div><h3 id="explorarTitulo">Hoja</h3><div id="explorarContenido"></div></div></section>
+<section id="vistaDatos" class="vista hidden"><div class="card"><h2>Datos</h2><p class="muted">Copia de seguridad y limpieza. Solo docente.</p><button class="btn btn-primary" data-action="exportar-json">Descargar copia</button> <label class="btn btn-outline" style="cursor:pointer">Restaurar copia<input type="file" id="importarJSON" accept=".json" hidden></label></div><div class="card"><h3>Zona de peligro</h3><button class="btn btn-danger" data-action="borrar-evaluaciones">Borrar evaluaciones</button> <button class="btn btn-danger" data-action="reiniciar-todo">Reiniciar todo</button></div><div class="card"><h3>Diagnóstico</h3><div id="diagnostico"></div><button class="btn btn-outline" data-action="diagnostico" style="margin-top:8px">Ejecutar diagnóstico</button></div></section>
+<footer class="app-footer"><span><strong>Evaluaciones Profesor JD</strong> · Coevaluación, autoevaluación y heteroevaluación sobre tu Excel.</span><span style="color:var(--ok);font-weight:700">🛡 Rigor automático · anti-gaming</span></footer>
+</main></div></div>
+<div class="toasts" id="toasts"></div><div id="loading" class="loading hidden"><div class="spinner"></div><span id="loadingTexto">Cargando…</span></div>
 <script>
-// URL DE LA API - PEGADA PARA GITHUB PAGES - NO CAMBIAR EL RESTO
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx01xNSmVS5ZjZvlUGB99d8NSkgAyJpNyBz85sl0nz7BPZco1pv48NX6GhI5y7ZZSgC/exec';
-function rpc(fn){const args=Array.prototype.slice.call(arguments,1);return fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})}).then(function(r){return r.json()}).then(function(d){if(d&&d.ok===false)throw new Error(d.error||'Error del servidor.');return d}).catch(function(e){throw new Error(e.message||'Sin conexion con Apps Script.')})}
-
-const $=function(s){return document.querySelector(s)}; const $$=function(s){return Array.from(document.querySelectorAll(s))};
-const LS='evalJD_v1';
-let state={secciones:[{nombre:'Seccion A',activa:true},{nombre:'Seccion B',activa:true}],alumnos:[],actividades:[{nombre:'Exposicion 1',peso:100,activa:true}],actividadActual:'Exposicion 1',criterios:[{nombre:'Participacion',peso:10,tipo:'coe'},{nombre:'Responsabilidad',peso:10,tipo:'coe'},{nombre:'Calidad del trabajo',peso:10,tipo:'coe'},{nombre:'Puntualidad',peso:10,tipo:'coe'},{nombre:'Trabajo en equipo',peso:10,tipo:'coe'},{nombre:'Autoevaluacion',peso:10,tipo:'auto'}],evaluaciones:[],rigor:'normal',config:{urlExcel:'',hoja:'Hoja 1',clave:'1234',urlAPI:SCRIPT_URL},notas:{}};
-let alumnoActual=null, seleccionado=null, subvista='panel', hojaExplorar='Alumnos', estadoPeerSel='Asistio';
-function guardarLocal(){try{localStorage.setItem(LS,JSON.stringify({state:state,alumnoActual:alumnoActual}))}catch(e){}}
-function cargarLocal(){try{let d=JSON.parse(localStorage.getItem(LS)); if(d&&d.state){state=Object.assign(state,d.state); alumnoActual=d.alumnoActual||null}}catch(e){}}
-function toast(msg,tipo){tipo=tipo||'ok'; let t=document.createElement('div'); t.className='toast '+tipo; t.innerHTML='<i class="fa-solid '+(tipo==='error'?'fa-circle-exclamation':tipo==='warn'?'fa-triangle-exclamation':'fa-circle-check')+'"></i><span></span>'; t.querySelector('span').textContent=msg; $('#toasts').appendChild(t); setTimeout(function(){t.remove()},3800)}
-function setLoading(on,txt){$('#loading').classList.toggle('hidden',!on); if(txt)$('#loadingTexto').textContent=txt}
-function flash(){let f=$('#syncFlash'); f.classList.add('on'); setTimeout(function(){f.classList.remove('on')},1400)}
-function inicials(n){return (n||'A').trim().split(/\s+/).slice(0,2).map(function(x){return x[0]}).join('').toUpperCase()}
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function seccionActiva(n){let s=state.secciones.find(function(x){return x.nombre===n}); return s? s.activa!==false:true}
-function alumnosDe(seccion){return state.alumnos.filter(function(a){return a.seccion===seccion})}
-function criteriosCoe(){return state.criterios.filter(function(c){return c.tipo!=='auto'})}
-function criteriosAuto(){return state.criterios.filter(function(c){return c.tipo==='auto'})}
-function evalKey(ev,al,crit){return ev+'|'+al+'|'+crit}
-function buscarEval(evaluador,evaluado,criterio){return state.evaluaciones.find(function(e){return e.evaluador===evaluador&&e.evaluado===evaluado&&e.criterio===criterio&&e.actividad===state.actividadActual})}
-function promedio(arr){if(!arr.length)return null; return arr.reduce(function(a,b){return a+b},0)/arr.length}
-function rigorFactor(){return state.rigor==='suave'?1.05:state.rigor==='estricto'?0.92:1}
-function notaDe(alumno, seccion){let coe=criteriosCoe(); let vals=[]; coe.forEach(function(c){let evs=state.evaluaciones.filter(function(e){return e.evaluado===alumno&&e.criterio===c.nombre&&e.actividad===state.actividadActual&&e.evaluador!==alumno}); let p=promedio(evs.map(function(e){return Number(e.puntaje)||0})); if(p!=null)vals.push(p)}); let coeAvg=promedio(vals); let autoVals=criteriosAuto().map(function(c){let e=buscarEval(alumno,alumno,c.nombre); return e?Number(e.puntaje)||0:null}).filter(function(v){return v!=null}); let autoAvg=promedio(autoVals); let nota=null; if(coeAvg!=null&&autoAvg!=null)nota=coeAvg*0.7+autoAvg*0.3; else if(coeAvg!=null)nota=coeAvg; else if(autoAvg!=null)nota=autoAvg; if(nota!=null)nota=Math.max(0,Math.min(10,nota*rigorFactor())); return {nota:nota,coe:coeAvg,auto:autoAvg}}
-function cambiarVista(v){$$('.tab').forEach(function(b){let on=b.dataset.vista===v; b.classList.toggle('active',on); b.setAttribute('aria-selected',on?'true':'false')}); ['alumno','docente','explorar','datos'].forEach(function(n){$('#vista'+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle('hidden',n!==v)}); if(v==='explorar')renderExplorar(); if(v==='datos')renderDatos(); if(v==='docente')renderDocente()}
-$$('.tab').forEach(function(b){b.addEventListener('click',function(){cambiarVista(b.dataset.vista)})});
-$('#btnTema').addEventListener('click',function(){document.body.classList.toggle('dark'); let d=document.body.classList.contains('dark'); $('#btnTema').innerHTML='<i class="fa-solid '+(d?'fa-sun':'fa-moon')+'"></i>'; try{localStorage.setItem('evalJD_tema',d?'dark':'light')}catch(e){}});
-try{if(localStorage.getItem('evalJD_tema')==='dark'){document.body.classList.add('dark'); $('#btnTema').innerHTML='<i class="fa-solid fa-sun"></i>'}}catch(e){}
-function llenarSecciones(){let sel=$('#selSeccion'); sel.innerHTML='<option value="">Selecciona una seccion…</option>'+state.secciones.filter(function(s){return s.activa!==false}).map(function(s){return '<option>'+esc(s.nombre)+'</option>'}).join(''); let sel2=$('#selSeccionAlumno'); if(sel2)sel2.innerHTML=state.secciones.map(function(s){return '<option>'+esc(s.nombre)+'</option>'}).join('')}
-$('#selSeccion').addEventListener('change',function(){let sec=this.value; let sel=$('#selAlumno'); if(!sec){sel.innerHTML='<option value="">Primero elige la seccion…</option>'; return} let al=alumnosDe(sec); sel.innerHTML='<option value="">Elige tu nombre…</option>'+al.map(function(a){return '<option value="'+esc(a.nombre)+'">'+esc(a.nombre)+'</option>'}).join(''); if(!al.length)sel.innerHTML='<option value="">Sin alumnos en esta seccion</option>'});
-function entrarAlumno(){let sec=$('#selSeccion').value, nom=$('#selAlumno').value; if(!sec||!nom){toast('Elige tu seccion y tu nombre','warn'); return} alumnoActual={nombre:nom,seccion:sec}; document.body.classList.add('modo-alumno'); $('#alumnoAcceso').classList.add('hidden'); $('#alumnoPanel').classList.remove('hidden'); $('#nombreAlumno').textContent=nom; $('#avatarAlumno').textContent=inicials(nom); $('#seccionAlumno').textContent=sec; $('#actividadAlumno').textContent=state.actividadActual; guardarLocal(); renderAlumno(); toast('Bienvenido, '+nom)}
-function salirAlumno(){alumnoActual=null; document.body.classList.remove('modo-alumno'); $('#alumnoPanel').classList.add('hidden'); $('#alumnoAcceso').classList.remove('hidden'); guardarLocal()}
-function renderAlumno(){if(!alumnoActual)return; $('#nombreAlumno').textContent=alumnoActual.nombre; $('#seccionAlumno').textContent=alumnoActual.seccion; $('#actividadAlumno').textContent=state.actividadActual; renderLista(); let mis=state.evaluaciones.filter(function(e){return e.evaluador===alumnoActual.nombre&&e.actividad===state.actividadActual&&e.evaluador!==e.evaluado}); let total=alumnosDe(alumnoActual.seccion).filter(function(a){return a.nombre!==alumnoActual.nombre}).length; let hechos=new Set(mis.map(function(e){return e.evaluado})).size; $('#contador').textContent=hechos+'/'+total; $('#progresoTexto').textContent=total?('Has evaluado a '+hechos+' de '+total+' companeros.'):'Sin companeros en esta seccion.'; let pct=total?Math.round(hechos/total*100):0; $('#ringLabel').textContent=pct+'%'; $('#ringFill').style.strokeDashoffset=144.51*(1-pct/100); let auto=criteriosAuto().every(function(c){return buscarEval(alumnoActual.nombre,alumnoActual.nombre,c.nombre)}); $('#autoEstado').textContent=auto?'Completada':'Pendiente'; let n=notaDe(alumnoActual.nombre,alumnoActual.seccion); $('#notaEstado').textContent=n.nota!=null?(n.nota.toFixed(1)+' / 10'):'Aun sin calcular'; renderAuto(); renderHistorial()}
-function renderLista(){let q=($('#buscador').value||'').toLowerCase(); let solo=$('#soloPendientes').checked; let lista=alumnosDe(alumnoActual.seccion).filter(function(a){return a.nombre!==alumnoActual.nombre}); if(q)lista=lista.filter(function(a){return a.nombre.toLowerCase().includes(q)}); if(solo)lista=lista.filter(function(a){return !criteriosCoe().every(function(c){return buscarEval(alumnoActual.nombre,a.nombre,c.nombre)})}); let box=$('#listaCompaneros'); if(!lista.length){box.innerHTML='<div class="lista-vacia">Sin companeros con ese filtro.</div>'; return} box.innerHTML=lista.map(function(a){let hecho=criteriosCoe().every(function(c){return buscarEval(alumnoActual.nombre,a.nombre,c.nombre)}); let ev=state.evaluaciones.find(function(e){return e.evaluador===alumnoActual.nombre&&e.evaluado===a.nombre}); let est=ev?ev.estado:'Asistio'; return '<button class="item-alumno '+(seleccionado===a.nombre?'active':'')+(hecho?' evaluado':'')+'" data-nombre="'+esc(a.nombre)+'"><div class="avatar-sm">'+inicials(a.nombre)+'</div><div class="info"><div class="nombre">'+esc(a.nombre)+'</div><div class="estado-mini"><i class="fa-solid fa-circle"></i> '+(hecho?'Evaluado':(est==='Ausente'?'No se presento':est==='NoExpuso'?'Evaluo, no expuso':'Pendiente'))+'</div></div><i class="fa-solid fa-chevron-right chev"></i></button>'}).join(''); box.querySelectorAll('.item-alumno').forEach(function(b){b.addEventListener('click',function(){seleccionar(b.dataset.nombre)})})}
-function seleccionar(nombre){seleccionado=nombre; renderLista(); let a=state.alumnos.find(function(x){return x.nombre===nombre}); $('#detalleVacio').classList.add('hidden'); $('#detalle').classList.remove('hidden'); $('#detalleNombre').textContent=nombre; $('#detalleAvatar').textContent=inicials(nombre); let hecho=criteriosCoe().every(function(c){return buscarEval(alumnoActual.nombre,nombre,c.nombre)}); $('#detalleEstado').textContent=hecho?'Evaluado':'Pendiente'; $('#detalleEstado').className='estado '+(hecho?'ok':''); let box=$('#criteriosDetalle'); box.innerHTML=criteriosCoe().map(function(c,i){let e=buscarEval(alumnoActual.nombre,nombre,c.nombre); let val=e?Number(e.puntaje):null; let opts=''; for(let v=0;v<=10;v++){opts+='<input type="radio" name="crit_'+i+'" id="crit_'+i+'_'+v+'" value="'+v+'" '+(val===v?'checked':'')+'><label for="crit_'+i+'_'+v+'">'+v+'</label>'} return '<div class="criterio"><div class="criterio-head"><h4>'+esc(c.nombre)+'</h4><span class="pts">Peso '+c.peso+'</span><span class="valor-chip '+(val!=null?'has':'')+'" id="chip_'+i+'">'+(val!=null?val:'—')+'</span></div><div class="segmentado">'+opts+'</div></div>'}).join(''); box.querySelectorAll('input').forEach(function(inp){inp.addEventListener('change',function(){let idx=inp.name.split('_')[1]; $('#chip_'+idx).textContent=inp.value; $('#chip_'+idx).classList.add('has')})}); let ev=state.evaluaciones.find(function(e){return e.evaluador===alumnoActual.nombre&&e.evaluado===nombre}); $('#comentario').value=ev?ev.comentario||'':''; estadoPeerSel=ev?ev.estado:'Asistio'; $$('#estadoPeer button').forEach(function(b){b.classList.toggle('active',b.dataset.estado===estadoPeerSel)}); document.querySelector('.panel-detalle').scrollIntoView({behavior:'smooth',block:'start'})}
-
-$$('#estadoPeer button').forEach(function(b){b.addEventListener('click',function(){estadoPeerSel=b.dataset.estado; $$('#estadoPeer button').forEach(function(x){x.classList.toggle('active',x===b)})})});
-$('#buscador').addEventListener('input',renderLista); $('#soloPendientes').addEventListener('change',renderLista);
-function guardarPeer(){if(!alumnoActual||!seleccionado){toast('Selecciona un companero','warn'); return} let faltan=[]; criteriosCoe().forEach(function(c,i){let inp=document.querySelector('input[name="crit_'+i+'"]:checked'); if(!inp)faltan.push(c.nombre)}); if(faltan.length){toast('Falta puntuar: '+faltan.join(', '),'warn'); return} criteriosCoe().forEach(function(c,i){let v=Number(document.querySelector('input[name="crit_'+i+'"]:checked').value); let ex=buscarEval(alumnoActual.nombre,seleccionado,c.nombre); if(ex){ex.puntaje=v; ex.estado=estadoPeerSel; ex.comentario=$('#comentario').value; ex.fecha=new Date().toISOString()} else {state.evaluaciones.push({evaluador:alumnoActual.nombre,evaluado:seleccionado,criterio:c.nombre,puntaje:v,estado:estadoPeerSel,comentario:$('#comentario').value,actividad:state.actividadActual,fecha:new Date().toISOString()})}}); guardarLocal(); guardarEnExcel(); renderAlumno(); toast('Evaluacion guardada','ok'); flash()}
-function renderAuto(){let box=$('#criteriosAuto'); box.innerHTML=criteriosAuto().map(function(c,i){let e=buscarEval(alumnoActual?alumnoActual.nombre:'',alumnoActual?alumnoActual.nombre:'',c.nombre); let val=e?Number(e.puntaje):null; let opts=''; for(let v=0;v<=10;v++){opts+='<input type="radio" name="auto_'+i+'" id="auto_'+i+'_'+v+'" value="'+v+'" '+(val===v?'checked':'')+'><label for="auto_'+i+'_'+v+'">'+v+'</label>'} return '<div class="criterio"><div class="criterio-head"><h4>'+esc(c.nombre)+'</h4><span class="pts">Peso '+c.peso+'</span><span class="valor-chip '+(val!=null?'has':'')+'" id="achip_'+i+'">'+(val!=null?val:'—')+'</span></div><div class="segmentado">'+opts+'</div></div>'}).join(''); box.querySelectorAll('input').forEach(function(inp){inp.addEventListener('change',function(){let idx=inp.name.split('_')[1]; let el=$('#achip_'+idx); if(el){el.textContent=inp.value; el.classList.add('has')}})})}
-function guardarAuto(){if(!alumnoActual){toast('Entra primero como alumno','warn'); return} let faltan=[]; criteriosAuto().forEach(function(c,i){let inp=document.querySelector('input[name="auto_'+i+'"]:checked'); if(!inp)faltan.push(c.nombre)}); if(faltan.length){toast('Falta autoevaluar: '+faltan.join(', '),'warn'); return} criteriosAuto().forEach(function(c,i){let v=Number(document.querySelector('input[name="auto_'+i+'"]:checked').value); let ex=buscarEval(alumnoActual.nombre,alumnoActual.nombre,c.nombre); if(ex){ex.puntaje=v; ex.fecha=new Date().toISOString()} else state.evaluaciones.push({evaluador:alumnoActual.nombre,evaluado:alumnoActual.nombre,criterio:c.nombre,puntaje:v,estado:'Asistio',comentario:'',actividad:state.actividadActual,fecha:new Date().toISOString()})}); guardarLocal(); guardarEnExcel(); renderAlumno(); toast('Autoevaluacion guardada','ok'); flash()}
-function calcularNota(){if(!alumnoActual)return; let n=notaDe(alumnoActual.nombre,alumnoActual.seccion); if(n.nota==null){$('#notaVista').classList.remove('hidden'); $('#notaDetalle').classList.add('hidden'); $('#notaVista').innerHTML='<div class="nota-vacia"><i class="fa-solid fa-circle-info"></i><p>Todavia no tienes evaluaciones para calcular tu nota.</p></div>'; $('#notaBadge').textContent='Sin calcular'; return} $('#notaVista').classList.add('hidden'); $('#notaDetalle').classList.remove('hidden'); $('#notaBadge').textContent=n.nota.toFixed(1)+' / 10'; let pct=Math.round(n.nota*10); $('#notaDetalle').innerHTML='<div class="nota-hero"><div class="lbl">Tu nota</div><div class="num">'+n.nota.toFixed(1)+'<small> / 10</small></div><div class="pct">'+pct+'% · Coevaluacion '+(n.coe!=null?n.coe.toFixed(1):'—')+' · Autoevaluacion '+(n.auto!=null?n.auto.toFixed(1):'—')+'</div></div><div class="desglose">'+criteriosCoe().map(function(c){let evs=state.evaluaciones.filter(function(e){return e.evaluado===alumnoActual.nombre&&e.criterio===c.nombre&&e.actividad===state.actividadActual&&e.evaluador!==alumnoActual.nombre}); let p=promedio(evs.map(function(e){return Number(e.puntaje)||0})); return '<div class="fila"><span class="etq">'+esc(c.nombre)+'</span><div class="barra"><span style="width:'+((p||0)*10)+'%"></span></div><span class="val">'+(p!=null?p.toFixed(1):'—')+'</span></div>'}).join('')+'</div>'+(n.nota<6.5?'<div class="nota-alerta">Te faltan '+(6.5-n.nota).toFixed(1)+' puntos para llegar a 6.5. Sigue participando.</div>':'')+'<div class="nota-pie"><i class="fa-solid fa-circle-info"></i> Nota calculada con 70% coevaluacion y 30% autoevaluacion, ajustada por rigor '+esc(state.rigor)+ '.</div>'; $('#btnPDFAlumno').classList.remove('hidden'); $('#cardNota').scrollIntoView({behavior:'smooth',block:'start'})}
-function renderHistorial(){let box=$('#historialLista'); let acts=[...new Set(state.evaluaciones.filter(function(e){return e.evaluado===alumnoActual.nombre}).map(function(e){return e.actividad}))]; if(!acts.length){box.innerHTML='<div class="h-vacio">Aun no tienes actividades anteriores.</div>'; $('#historialBadge').textContent='0'; return} $('#historialBadge').textContent=acts.length; box.innerHTML=acts.map(function(act){let old=state.actividadActual; state.actividadActual=act; let n=notaDe(alumnoActual.nombre,alumnoActual.seccion); state.actividadActual=old; return '<div class="fila-hist '+(act===state.actividadActual?'actual':'')+'"><div><div class="h-nombre">'+esc(act)+(act===state.actividadActual?' <span class="tag ok">Actual</span>':'')+'</div><div class="h-meta"><span>Actividad</span></div></div><div class="h-nota">'+(n.nota!=null?n.nota.toFixed(1):'—')+'<small>/ 10</small></div></div>'}).join('')}
-function guardarEnExcel(){if(!SCRIPT_URL)return; rpc('guardarEvaluaciones',{evaluaciones:state.evaluaciones,alumnos:state.alumnos,secciones:state.secciones,actividades:state.actividades,criterios:state.criterios,actividadActual:state.actividadActual}).catch(function(){})}
-async function cargarDesdeExcel(){setLoading(true,'Conectando con tu Excel…'); try{let d=await rpc('getConfig'); if(d&&d.config){state.secciones=d.secciones||state.secciones; state.alumnos=d.alumnos||state.alumnos; state.actividades=d.actividades||state.actividades; state.criterios=d.criterios||state.criterios; if(d.actividadActual)state.actividadActual=d.actividadActual; if(d.evaluaciones)state.evaluaciones=d.evaluaciones; if(d.rigor)state.rigor=d.rigor; guardarLocal(); llenarSecciones(); renderAlumno(); renderDocente(); $('#pillConexion').classList.remove('off'); $('#pillConexionTexto').textContent='Conectado al Excel'; $('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-check"></i><span>Excel conectado</span>'; toast('Datos cargados desde tu Excel','ok')} else {$('#pillConexionTexto').textContent='Modo local · sin Excel'; $('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-info"></i><span>Modo local · conecta tu Excel en Docente</span>'}}catch(e){$('#pillConexionTexto').textContent='Sin conexion · modo local'; $('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-info"></i><span>Modo local · revisa tu URL de Apps Script</span>'} setLoading(false)}
-// DOCENTE
-function renderDocente(){llenarSecciones(); $('#selActividad').innerHTML=state.actividades.map(function(a){return '<option '+(a.nombre===state.actividadActual?'selected':'')+'>'+esc(a.nombre)+'</option>'}).join(''); $('#pesoActividad').value=100; $('#listaCriterios').innerHTML=state.criterios.map(function(c,i){return '<div class="crit-fila"><span class="c-nombre">'+esc(c.nombre)+'</span><span class="tipo '+(c.tipo==='auto'?'auto':c.tipo==='hetero'?'':'coe')+'">'+esc(c.tipo)+'</span><span class="pts">Peso '+c.peso+'</span><button class="btn btn-outline btn-sm" data-del-crit="'+i+'"><i class="fa-solid fa-trash"></i></button></div>'}).join('')||'<div class="admin-vacio">Sin criterios.</div>'; $('#listaCriterios').querySelectorAll('[data-del-crit]').forEach(function(b){b.addEventListener('click',function(){state.criterios.splice(Number(b.dataset.delCrit),1); guardarLocal(); renderDocente(); renderAlumno()})}); $('#listaSecciones').innerHTML=state.secciones.map(function(s,i){return '<div class="fila-admin"><div class="principal"><strong>'+esc(s.nombre)+'</strong><span>'+(s.activa!==false?'Activa':'Inactiva')+' · '+alumnosDe(s.nombre).length+' alumnos</span></div><button class="btn btn-outline btn-sm" data-toggle-sec="'+i+'">'+(s.activa!==false?'Desactivar':'Activar')+'</button></div>'}).join(''); $('#listaSecciones').querySelectorAll('[data-toggle-sec]').forEach(function(b){b.addEventListener('click',function(){let s=state.secciones[Number(b.dataset.toggleSec)]; s.activa=!(s.activa!==false); guardarLocal(); renderDocente(); llenarSecciones()})}); $('#listaActividades').innerHTML=state.actividades.map(function(a,i){return '<div class="fila-admin"><div class="principal"><strong>'+esc(a.nombre)+'</strong><span>'+(a.nombre===state.actividadActual?'Actividad actual':'')+'</span></div><button class="btn btn-soft btn-sm" data-act="'+i+'">Activar</button></div>'}).join(''); $('#listaActividades').querySelectorAll('[data-act]').forEach(function(b){b.addEventListener('click',function(){state.actividadActual=state.actividades[Number(b.dataset.act)].nombre; guardarLocal(); renderDocente(); renderAlumno(); toast('Actividad actual: '+state.actividadActual)})}); $('#listaAlumnosAdmin').innerHTML=state.alumnos.map(function(a,i){return '<div class="fila-admin"><div class="principal"><strong>'+esc(a.nombre)+'</strong><span>'+esc(a.seccion)+' · '+(a.correo||'Sin correo')+'</span></div><button class="btn btn-outline btn-sm" data-del-al="'+i+'"><i class="fa-solid fa-trash"></i></button></div>'}).join('')||'<div class="admin-vacio">Sin alumnos.</div>'; $('#listaAlumnosAdmin').querySelectorAll('[data-del-al]').forEach(function(b){b.addEventListener('click',function(){state.alumnos.splice(Number(b.dataset.delAl),1); guardarLocal(); renderDocente(); renderAlumno()})}); let al=state.alumnos.length, ev=state.evaluaciones.length, au=new Set(state.evaluaciones.filter(function(e){return e.evaluador===e.evaluado}).map(function(e){return e.evaluador+'|'+e.actividad})).size; let notas=state.alumnos.map(function(a){return notaDe(a.nombre,a.seccion).nota}).filter(function(v){return v!=null}); $('#stAlumnos').textContent=al; $('#stAlumnosSub').textContent=state.secciones.length+' secciones'; $('#stEvaluaciones').textContent=ev; $('#stEvaluacionesSub').textContent='Registros'; $('#stAutoevaluaciones').textContent=au; $('#stAutoevaluacionesSub').textContent='Alumnos con autoevaluacion'; $('#stPromedio').textContent=notas.length?(promedio(notas).toFixed(1)):'—'; $('#stPromedioSub').textContent=notas.length?notas.length+' notas calculadas':'Sin notas'; $('#siguientePaso').textContent=al===0?'Agrega alumnos y una seccion para empezar.':ev===0?'Ya tienes alumnos. Invita a los alumnos a evaluar.':'Todo en marcha. Revisa resultados.'; renderResultados(); renderRigor(); renderMonitor()}
-function renderRigor(){let niveles=[{id:'suave',t:'Suave',d:'Sube un poco la nota. Para actividades de practica.'},{id:'normal',t:'Normal',d:'Sin ajuste. Recomendado para la mayoria.'},{id:'estricto',t:'Estricto',d:'Baja un poco la nota. Para evaluaciones exigentes.'}]; $('#rigorNiveles').innerHTML=niveles.map(function(n){return '<div class="rigor-nivel '+(state.rigor===n.id?'activo':'')+'" data-rigor="'+n.id+'"><h4>'+n.t+'</h4><p>'+n.d+'</p></div>'}).join(''); $('#rigorNiveles').querySelectorAll('.rigor-nivel').forEach(function(el){el.addEventListener('click',function(){state.rigor=el.dataset.rigor; guardarLocal(); renderRigor(); renderAlumno(); toast('Rigor: '+el.dataset.rigor)})})}
-function renderResultados(){let tb=$('#tablaResultados'); if(!tb)return; tb.innerHTML=state.alumnos.map(function(a){let n=notaDe(a.nombre,a.seccion); return '<tr><td><div class="celda-alumno"><div class="avatar-sm">'+inicials(a.nombre)+'</div><div><strong>'+esc(a.nombre)+'</strong><div class="celda-sub">'+esc(a.correo||'')+'</div></div></div></td><td>'+esc(a.seccion)+'</td><td>'+(n.coe!=null?n.coe.toFixed(1):'—')+'</td><td>'+(n.auto!=null?n.auto.toFixed(1):'—')+'</td><td><span class="nota-badge '+(n.nota!=null&&n.nota>=6.5?'ok':n.nota!=null?'bad':'')+'">'+(n.nota!=null?n.nota.toFixed(1):'—')+'<small>/10</small></span></td><td><span class="estado '+(n.nota!=null?'ok':'')+'">'+(n.nota!=null?'Calculada':'Pendiente')+'</span></td><td><div class="acciones"><button class="btn btn-soft" data-ver-nota="'+esc(a.nombre)+'">Ver</button></div></td></tr>'}).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--muted)">Sin alumnos.</td></tr>'; tb.querySelectorAll('[data-ver-nota]').forEach(function(b){b.addEventListener('click',function(){alumnoActual={nombre:b.dataset.verNota,seccion:state.alumnos.find(function(x){return x.nombre===b.dataset.verNota}).seccion}; cambiarVista('alumno'); document.body.classList.add('modo-alumno'); $('#alumnoAcceso').classList.add('hidden'); $('#alumnoPanel').classList.remove('hidden'); renderAlumno(); calcularNota()})})}
-function renderMonitor(){let box=$('#monitor'); if(!box)return; let recientes=[...state.evaluaciones].slice(-8).reverse(); if(!recientes.length){box.innerHTML='<div class="monitor-vacio">Aun no hay evaluaciones recientes.</div>'; return} box.innerHTML='<div class="monitor-grid"><div class="monitor-panel"><h4><i class="fa-solid fa-bolt"></i> Ultimas evaluaciones</h4>'+recientes.map(function(e){return '<div class="monitor-ev"><div class="avatar-sm">'+inicials(e.evaluador)+'</div><div class="ev-body"><div class="ev-line"><strong>'+esc(e.evaluador)+'</strong> → '+esc(e.evaluado)+' · '+esc(e.criterio)+'</div><div class="ev-meta">'+esc(e.actividad)+' · '+new Date(e.fecha||Date.now()).toLocaleString()+'</div></div><div class="ev-score">'+(Number(e.puntaje)||0)+'</div></div>'}).join('')+'</div><div class="monitor-panel"><h4><i class="fa-solid fa-chart-simple"></i> Resumen</h4><p style="font-size:.8rem;color:var(--muted);line-height:1.6">'+state.evaluaciones.length+' evaluaciones registradas.<br>'+state.alumnos.length+' alumnos en '+state.secciones.length+' secciones.<br>Actividad actual: <strong style="color:var(--ink)">'+esc(state.actividadActual)+'</strong></p><span class="monitor-status live"><span class="dot"></span> En vivo</span></div></div>'}
-
-function renderExplorar(){let hojas=[{n:'Alumnos',d:state.alumnos},{n:'Secciones',d:state.secciones},{n:'Actividades',d:state.actividades},{n:'Criterios',d:state.criterios},{n:'Evaluaciones',d:state.evaluaciones}]; $('#expAlumnos').textContent=state.alumnos.length; $('#expSecciones').textContent=state.secciones.length; $('#expActividades').textContent=state.actividades.length; $('#expEvaluaciones').textContent=state.evaluaciones.length; let notas=state.alumnos.map(function(a){return notaDe(a.nombre,a.seccion).nota}).filter(function(v){return v!=null}); $('#expPromedio').textContent=notas.length?promedio(notas).toFixed(1):'—'; $('#explorarNav').innerHTML=hojas.map(function(h){return '<button class="'+(hojaExplorar===h.n?'active':'')+'" data-hoja="'+h.n+'"><i class="fa-solid fa-table"></i> '+h.n+'<span class="n">'+h.d.length+'</span></button>'}).join(''); $('#explorarNav').querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){hojaExplorar=b.dataset.hoja; renderExplorar()})}); $('#explorarTitulo').textContent='Hoja · '+hojaExplorar; let datos=hojas.find(function(h){return h.n===hojaExplorar}).d; let box=$('#explorarContenido'); if(!datos.length){box.innerHTML='<div class="vacio-explorar"><i class="fa-solid fa-table"></i><h3>Hoja vacia</h3><p>Aun no hay filas en esta hoja.</p></div>'; return} let cols=Object.keys(datos[0]); box.innerHTML='<div class="tabla-scroll"><table class="tabla"><thead><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>'}).join('')+'</tr></thead><tbody>'+datos.slice(0,200).map(function(r){return '<tr>'+cols.map(function(c){return '<td>'+esc(r[c]==null?'':String(r[c]).slice(0,80))+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div><p style="padding:.7rem .9rem;color:var(--muted);font-size:.74rem">Mostrando hasta 200 filas.</p>'}
-function renderDatos(){let box=$('#diagnostico'); if(box)box.innerHTML='<p style="color:var(--muted);font-size:.84rem;line-height:1.6">Alumnos: '+state.alumnos.length+' · Secciones: '+state.secciones.length+' · Actividades: '+state.actividades.length+' · Criterios: '+state.criterios.length+' · Evaluaciones: '+state.evaluaciones.length+'<br>Actividad actual: <strong>'+esc(state.actividadActual)+'</strong> · Rigor: '+esc(state.rigor)+' · API: '+(SCRIPT_URL?'Conectada':'Sin URL')+'</p>'}
-function descargar(nombre,contenido,tipo){let b=new Blob([contenido],{type:tipo||'text/plain'}); let a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=nombre; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href)},1000)}
-document.addEventListener('click',function(e){let btn=e.target.closest('[data-action]'); if(!btn)return; let acc=btn.dataset.action; if(acc==='entrar-alumno')entrarAlumno(); if(acc==='salir-alumno')salirAlumno(); if(acc==='guardar-peer')guardarPeer(); if(acc==='guardar-auto')guardarAuto(); if(acc==='calcular-nota')calcularNota(); if(acc==='ir-auto'){document.getElementById('cardAuto').scrollIntoView({behavior:'smooth'})} if(acc==='ir-docente'){cambiarVista('docente'); document.getElementById('docenteAcceso').scrollIntoView({behavior:'smooth'})} if(acc==='cerrar-modal')$('#modal').classList.add('hidden'); if(acc==='ir-conexiones')cambiarSub('conexiones'); if(acc==='ir-config')cambiarSub('config'); if(acc==='salir-docente'){$('#docentePanel').classList.add('hidden'); $('#docenteAcceso').classList.remove('hidden'); toast('Sesion docente cerrada')} if(acc==='guardar-conexion'){state.config.urlExcel=$('#urlExcel').value; state.config.hoja=$('#nombreHoja').value||'Hoja 1'; if($('#claveNueva').value)state.config.clave=$('#claveNueva').value; state.config.urlAPI=$('#urlAPI').value||SCRIPT_URL; guardarLocal(); toast('Conexion guardada','ok')} if(acc==='probar-conexion'){cargarDesdeExcel()} if(acc==='cargar-datos'){cargarDesdeExcel()} if(acc==='crear-hojas'){rpc('crearHojas',{}).then(function(){toast('Hojas creadas / verificadas','ok')}).catch(function(){toast('No se pudo crear hojas. Revisa la URL de Apps Script','error')})} if(acc==='guardar-actividad'){state.actividadActual=$('#selActividad').value; guardarLocal(); renderDocente(); renderAlumno(); toast('Actividad guardada')} if(acc==='agregar-criterio'){let n=$('#nuevoCriterio').value.trim(); if(!n){toast('Escribe el nombre del criterio','warn'); return} state.criterios.push({nombre:n,peso:Number($('#pesoCriterio').value)||10,tipo:$('#tipoCriterio').value}); $('#nuevoCriterio').value=''; guardarLocal(); renderDocente(); renderAlumno()} if(acc==='agregar-seccion'){let n=$('#nuevaSeccion').value.trim(); if(!n)return; state.secciones.push({nombre:n,activa:true}); $('#nuevaSeccion').value=''; guardarLocal(); renderDocente(); llenarSecciones()} if(acc==='agregar-actividad'){let n=$('#nuevaActividad').value.trim(); if(!n)return; state.actividades.push({nombre:n,peso:100,activa:true}); $('#nuevaActividad').value=''; guardarLocal(); renderDocente()} if(acc==='agregar-alumno'){let n=$('#nombreNuevoAlumno').value.trim(); if(!n){toast('Escribe el nombre','warn'); return} state.alumnos.push({nombre:n,seccion:$('#selSeccionAlumno').value||state.secciones[0].nombre,correo:$('#correoNuevoAlumno').value.trim(),estado:'Asistio'}); $('#nombreNuevoAlumno').value=''; $('#correoNuevoAlumno').value=''; guardarLocal(); renderDocente(); llenarSecciones(); renderAlumno(); toast('Alumno agregado')} if(acc==='importar-alumnos'){let txt=$('#importarAlumnos').value.split('\n').map(function(s){return s.trim()}).filter(Boolean); if(!txt.length){toast('Pega al menos un nombre','warn'); return} let sec=$('#selSeccionAlumno').value||state.secciones[0].nombre; txt.forEach(function(n){if(!state.alumnos.find(function(a){return a.nombre===n&&a.seccion===sec}))state.alumnos.push({nombre:n,seccion:sec,correo:'',estado:'Asistio'})}); $('#importarAlumnos').value=''; guardarLocal(); renderDocente(); llenarSecciones(); renderAlumno(); toast(txt.length+' alumnos importados')} if(acc==='exportar-csv'){let rows=[['Alumno','Seccion','Coevaluacion','Autoevaluacion','Nota','Actividad']]; state.alumnos.forEach(function(a){let n=notaDe(a.nombre,a.seccion); rows.push([a.nombre,a.seccion,n.coe!=null?n.coe.toFixed(1):'',n.auto!=null?n.auto.toFixed(1):'',n.nota!=null?n.nota.toFixed(1):'',state.actividadActual])}); descargar('notas-'+state.actividadActual+'.csv',rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\n'),'text/csv')} if(acc==='exportar-pdf'){window.print()} if(acc==='recalcular-notas'){renderDocente(); toast('Notas recalculadas')} if(acc==='recargar-explorar'){cargarDesdeExcel().then(function(){renderExplorar()})} if(acc==='exportar-json'){descargar('copia-evaluaciones.json',JSON.stringify({state:state,fecha:new Date().toISOString()},null,2),'application/json')} if(acc==='borrar-evaluaciones'){if(confirm('¿Borrar todas las evaluaciones de la actividad actual?')){state.evaluaciones=state.evaluaciones.filter(function(e){return e.actividad!==state.actividadActual}); guardarLocal(); renderDocente(); renderAlumno(); toast('Evaluaciones borradas','warn')}} if(acc==='reiniciar-todo'){if(confirm('¿Reiniciar todo? Esto borra alumnos, evaluaciones y configuracion local.')){localStorage.removeItem(LS); location.reload()}} if(acc==='diagnostico'){renderDatos(); toast('Diagnostico listo')} if(acc==='pdf-alumno'){window.print()} if(acc==='ir-docente'){cambiarVista('docente')}});
-function cambiarSub(s){subvista=s; $$('.admin-tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.subvista===s)}); ['panel','conexiones','config','cursos','alumnos','resultados'].forEach(function(n){$('#sub'+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle('hidden',n!==s)})}
-$$('.admin-tabs button').forEach(function(b){b.addEventListener('click',function(){cambiarSub(b.dataset.subvista)})});
-$('#formClave').addEventListener('submit',function(e){e.preventDefault(); let v=$('#claveDocente').value.trim(); if(v===(state.config.clave||'1234')){$('#docenteAcceso').classList.add('hidden'); $('#docentePanel').classList.remove('hidden'); renderDocente(); toast('Bienvenido, docente')} else {toast('Contrasena incorrecta','error')}});
-$('#importarJSON').addEventListener('change',function(){let f=this.files[0]; if(!f)return; let r=new FileReader(); r.onload=function(){try{let d=JSON.parse(r.result); if(d.state){state=d.state; guardarLocal(); llenarSecciones(); renderDocente(); renderAlumno(); toast('Copia restaurada')}}catch(e){toast('Archivo no valido','error')}}; r.readAsText(f)});
-$('#modal').addEventListener('click',function(e){if(e.target.id==='modal')$('#modal').classList.add('hidden')});
-document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#modal').classList.add('hidden')});
-// INICIO
-cargarLocal(); llenarSecciones(); $('#urlExcel').value=state.config.urlExcel||''; $('#nombreHoja').value=state.config.hoja||'Hoja 1'; $('#urlAPI').value=SCRIPT_URL; $('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-info"></i><span>Modo local · pulsa Recargar para conectar tu Excel</span>'; if(alumnoActual){document.body.classList.add('modo-alumno'); $('#alumnoAcceso').classList.add('hidden'); $('#alumnoPanel').classList.remove('hidden'); $('#selSeccion').value=alumnoActual.seccion; let ev=new Event('change'); $('#selSeccion').dispatchEvent(ev); $('#selAlumno').value=alumnoActual.nombre; renderAlumno()} cargarDesdeExcel();
-</script>
-</body>
-</html>
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbx01xNSmVS5ZjZvlUGB99d8NSkgAyJpNyBz85sl0nz7BPZco1pv48NX6GhI5y7ZZSgC/exec';
+function rpc(fn){const a=Array.prototype.slice.call(arguments,1);return fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:a})}).then(r=>r.json()).then(d=>{if(d&&d.ok===false)throw new Error(d.error||'Error del servidor');return d})}
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+let state={secciones:[{nombre:'Seccion A',activa:true},{nombre:'Seccion B',activa:true}],alumnos:[],actividades:[{nombre:'Exposicion 1',activa:true}],actividadActual:'Exposicion 1',criterios:[{nombre:'Participacion',peso:10,tipo:'coe'},{nombre:'Responsabilidad',peso:10,tipo:'coe'},{nombre:'Calidad del trabajo',peso:10,tipo:'coe'},{nombre:'Puntualidad',peso:10,tipo:'coe'},{nombre:'Autoevaluacion',peso:10,tipo:'auto'}],evaluaciones:[],config:{clave:'1234',urlExcel:'',hoja:'Hoja 1'}};
+let alumnoActual=null,seleccionado=null,hojaExplorar='Alumnos';
+function toast(m){let t=document.createElement('div');t.className='toast';t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),3500)}
+function guardarLocal(){try{localStorage.setItem('evalJD_v1',JSON.stringify({state,alumnoActual}))}catch(e){}}
+function cargarLocal(){try{let d=JSON.parse(localStorage.getItem('evalJD_v1'));if(d&&d.state){state=Object.assign(state,d.state);alumnoActual=d.alumnoActual}}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function alumnosDe(sec){return state.alumnos.filter(a=>a.seccion===sec)}
+function coe(){return state.criterios.filter(c=>c.tipo!=='auto')} function autoC(){return state.criterios.filter(c=>c.tipo==='auto')}
+function buscarEval(ev,al,crit){return state.evaluaciones.find(e=>e.evaluador===ev&&e.evaluado===al&&e.criterio===crit&&e.actividad===state.actividadActual)}
+function prom(a){if(!a.length)return null;return a.reduce((x,y)=>x+y,0)/a.length}
+function notaDe(nom){let vals=coe().map(c=>{let evs=state.evaluaciones.filter(e=>e.evaluado===nom&&e.criterio===c.nombre&&e.actividad===state.actividadActual&&e.evaluador!==nom);return prom(evs.map(e=>Number(e.puntaje)||0))}).filter(v=>v!=null);let co=prom(vals);let av=prom(autoC().map(c=>{let e=buscarEval(nom,nom,c.nombre);return e?Number(e.puntaje):null}).filter(v=>v!=null));let n=null;if(co!=null&&av!=null)n=co*.7+av*.3;else if(co!=null)n=co;else if(av!=null)n=av;return{nota:n,coe:co,auto:av}}
+function cambiarVista(v){$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.vista===v));['alumno','docente','explorar','datos'].forEach(n=>$('#vista'+n[0].toUpperCase()+n.slice(1)).classList.toggle('hidden',n!==v));if(v==='explorar')renderExplorar();if(v==='datos')renderDatos();if(v==='docente')renderDocente()}
+$$('.tab').forEach(b=>b.addEventListener('click',()=>cambiarVista(b.dataset.vista)));
+function llenarSecciones(){let s=$('#selSeccion');s.innerHTML='<option value="">Selecciona una sección…</option>'+state.secciones.filter(x=>x.activa!==false).map(x=>'<option>'+esc(x.nombre)+'</option>').join('');let s2=$('#selSeccionAlumno');if(s2)s2.innerHTML=state.secciones.map(x=>'<option>'+esc(x.nombre)+'</option>').join('')}
+$('#selSeccion').addEventListener('change',function(){let sec=this.value,sel=$('#selAlumno');if(!sec){sel.innerHTML='<option value="">Primero elige la sección…</option>';return}let al=alumnosDe(sec);sel.innerHTML='<option value="">Elige tu nombre…</option>'+al.map(a=>'<option>'+esc(a.nombre)+'</option>').join('')});
+function entrarAlumno(){let sec=$('#selSeccion').value,nom=$('#selAlumno').value;if(!sec||!nom){toast('Elige sección y nombre');return}alumnoActual={nombre:nom,seccion:sec};$('#alumnoAcceso').classList.add('hidden');$('#alumnoPanel').classList.remove('hidden');$('#nombreAlumno').textContent=nom;$('#avatarAlumno').textContent=nom[0].toUpperCase();$('#seccionAlumno').textContent=sec;$('#actividadAlumno').textContent=state.actividadActual;guardarLocal();renderAlumno();toast('Bienvenido, '+nom)}
+function renderAlumno(){if(!alumnoActual)return;$('#nombreAlumno').textContent=alumnoActual.nombre;$('#seccionAlumno').textContent=alumnoActual.seccion;$('#actividadAlumno').textContent=state.actividadActual;let lista=alumnosDe(alumnoActual.seccion).filter(a=>a.nombre!==alumnoActual.nombre);let q=($('#buscador').value||'').toLowerCase();if(q)lista=lista.filter(a=>a.nombre.toLowerCase().includes(q));if($('#soloPendientes').checked)lista=lista.filter(a=>!coe().every(c=>buscarEval(alumnoActual.nombre,a.nombre,c.nombre)));let hechos=new Set(state.evaluaciones.filter(e=>e.evaluador===alumnoActual.nombre&&e.actividad===state.actividadActual&&e.evaluador!==e.evaluado).map(e=>e.evaluado)).size;let total=alumnosDe(alumnoActual.seccion).filter(a=>a.nombre!==alumnoActual.nombre).length;$('#contador').textContent=hechos+'/'+total;$('#progresoTexto').textContent=total?('Has evaluado a '+hechos+' de '+total+' compañeros.'):'Sin compañeros.';let pct=total?Math.round(hechos/total*100):0;$('#ringLabel').textContent=pct+'%';$('#ringFill').style.strokeDashoffset=144.51*(1-pct/100);let autoOk=autoC().every(c=>buscarEval(alumnoActual.nombre,alumnoActual.nombre,c.nombre));$('#autoEstado').textContent=autoOk?'Completada':'Pendiente';let n=notaDe(alumnoActual.nombre);$('#notaEstado').textContent=n.nota!=null?n.nota.toFixed(1)+' / 10':'Aún sin calcular';$('#listaCompaneros').innerHTML=lista.map(a=>{let h=coe().every(c=>buscarEval(alumnoActual.nombre,a.nombre,c.nombre));return '<button class="item-alumno '+(seleccionado===a.nombre?'active':'')+(h?' evaluado':'')+'" data-n="'+esc(a.nombre)+'"><div class="avatar-sm">'+esc(a.nombre[0])+'</div><div class="info"><div class="nombre">'+esc(a.nombre)+'</div><div class="estado-mini">● '+(h?'Evaluado':'Pendiente')+'</div></div><span style="color:var(--muted)">›</span></button>'}).join('')||'<p class="muted" style="padding:16px;text-align:center">Sin compañeros con ese filtro.</p>';$$('#listaCompaneros .item-alumno').forEach(b=>b.addEventListener('click',()=>seleccionar(b.dataset.n)));renderAuto()}
+function seleccionar(nom){seleccionado=nom;renderAlumno();$('#detalleVacio').classList.add('hidden');$('#detalle').classList.remove('hidden');$('#detalleNombre').textContent=nom;$('#detalleAvatar').textContent=nom[0].toUpperCase();let hecho=coe().every(c=>buscarEval(alumnoActual.nombre,nom,c.nombre));$('#detalleEstado').textContent=hecho?'Evaluado':'Pendiente';$('#detalleEstado').className='estado '+(hecho?'ok':'');$('#criteriosDetalle').innerHTML=coe().map((c,i)=>{let e=buscarEval(alumnoActual.nombre,nom,c.nombre);let v=e?Number(e.puntaje):null;let o='';for(let k=0;k<=10;k++)o+='<input type="radio" name="crit_'+i+'" id="c'+i+'_'+k+'" value="'+k+'" '+(v===k?'checked':'')+'><label for="c'+i+'_'+k+'">'+k+'</label>';return '<div class="criterio"><div class="criterio-head"><h4>'+esc(c.nombre)+'</h4><span class="pts">Peso '+c.peso+'</span><span class="valor-chip '+(v!=null?'has':'')+'" id="chip_'+i+'">'+(v!=null?v:'—')+'</span></div><div class="segmentado">'+o+'</div></div>'}).join('');$('#criteriosDetalle').querySelectorAll('input').forEach(inp=>inp.addEventListener('change',()=>{let idx=inp.name.split('_')[1];let el=$('#chip_'+idx);if(el){el.textContent=inp.value;el.classList.add('has')}}));let ev=state.evaluaciones.find(e=>e.evaluador===alumnoActual.nombre&&e.evaluado===nom);$('#comentario').value=ev?ev.comentario||'':''}
+function guardarPeer(){if(!alumnoActual||!seleccionado){toast('Selecciona un compañero');return}let falt=[];coe().forEach((c,i)=>{if(!document.querySelector('input[name="crit_'+i+'"]:checked'))falt.push(c.nombre)});if(falt.length){toast('Falta: '+falt.join(', '));return}coe().forEach((c,i)=>{let v=Number(document.querySelector('input[name="crit_'+i+'"]:checked').value);let ex=buscarEval(alumnoActual.nombre,seleccionado,c.nombre);if(ex){ex.puntaje=v;ex.comentario=$('#comentario').value}else state.evaluaciones.push({evaluador:alumnoActual.nombre,evaluado:seleccionado,criterio:c.nombre,puntaje:v,comentario:$('#comentario').value,actividad:state.actividadActual,fecha:new Date().toISOString()})});guardarLocal();guardarEnExcel();renderAlumno();toast('Evaluación guardada')}
+function renderAuto(){if(!alumnoActual)return;$('#criteriosAuto').innerHTML=autoC().map((c,i)=>{let e=buscarEval(alumnoActual.nombre,alumnoActual.nombre,c.nombre);let v=e?Number(e.puntaje):null;let o='';for(let k=0;k<=10;k++)o+='<input type="radio" name="auto_'+i+'" id="a'+i+'_'+k+'" value="'+k+'" '+(v===k?'checked':'')+'><label for="a'+i+'_'+k+'">'+k+'</label>';return '<div class="criterio"><div class="criterio-head"><h4>'+esc(c.nombre)+'</h4><span class="pts">Peso '+c.peso+'</span><span class="valor-chip '+(v!=null?'has':'')+'">'+(v!=null?v:'—')+'</span></div><div class="segmentado">'+o+'</div></div>'}).join('')}
+function guardarAuto(){if(!alumnoActual)return;let falt=[];autoC().forEach((c,i)=>{if(!document.querySelector('input[name="auto_'+i+'"]:checked'))falt.push(c.nombre)});if(falt.length){toast('Falta autoevaluar: '+falt.join(', '));return}autoC().forEach((c,i)=>{let v=Number(document.querySelector('input[name="auto_'+i+'"]:checked').value);let ex=buscarEval(alumnoActual.nombre,alumnoActual.nombre,c.nombre);if(ex)ex.puntaje=v;else state.evaluaciones.push({evaluador:alumnoActual.nombre,evaluado:alumnoActual.nombre,criterio:c.nombre,puntaje:v,actividad:state.actividadActual,fecha:new Date().toISOString()})});guardarLocal();guardarEnExcel();renderAlumno();toast('Autoevaluación guardada')}
+function calcularNota(){if(!alumnoActual)return;let n=notaDe(alumnoActual.nombre);if(n.nota==null){$('#notaVista').classList.remove('hidden');$('#notaDetalle').classList.add('hidden');$('#notaVista').innerHTML='<p class="muted" style="text-align:center">Todavía no tienes evaluaciones.</p>';return}$('#notaBadge').textContent=n.nota.toFixed(1)+' / 10';$('#notaVista').classList.add('hidden');$('#notaDetalle').classList.remove('hidden');$('#notaDetalle').innerHTML='<div class="nota-hero"><div class="lbl">Tu nota</div><div class="num">'+n.nota.toFixed(1)+'<small> / 10</small></div><div class="muted" style="font-size:.74rem">Coevaluación '+(n.coe!=null?n.coe.toFixed(1):'—')+' · Auto '+(n.auto!=null?n.auto.toFixed(1):'—')+'</div></div><div class="desglose">'+coe().map(c=>{let evs=state.evaluaciones.filter(e=>e.evaluado===alumnoActual.nombre&&e.criterio===c.nombre&&e.actividad===state.actividadActual&&e.evaluador!==alumnoActual.nombre);let p=prom(evs.map(e=>Number(e.puntaje)||0));return '<div class="fila"><span style="color:var(--muted);font-weight:700">'+esc(c.nombre)+'</span><div class="barra"><span style="width:'+((p||0)*10)+'%"></span></div><span style="text-align:right;font-weight:800">'+(p!=null?p.toFixed(1):'—')+'</span></div>'}).join('')+'</div>'+(n.nota<6.5?'<p style="color:#b45309;font-size:.75rem;margin-top:.8rem">Te faltan '+(6.5-n.nota).toFixed(1)+' para 6.5.</p>':'')}
+function guardarEnExcel(){rpc('guardarEvaluaciones',{evaluaciones:state.evaluaciones,alumnos:state.alumnos,secciones:state.secciones,actividades:state.actividades,criterios:state.criterios,actividadActual:state.actividadActual}).catch(()=>{})}
+async function cargarDesdeExcel(){$('#loading').classList.remove('hidden');try{let d=await rpc('getConfig');if(d&&(d.alumnos||d.secciones)){if(d.secciones)state.secciones=d.secciones;if(d.alumnos)state.alumnos=d.alumnos;if(d.actividades)state.actividades=d.actividades;if(d.criterios)state.criterios=d.criterios;if(d.actividadActual)state.actividadActual=d.actividadActual;if(d.evaluaciones)state.evaluaciones=d.evaluaciones;guardarLocal();llenarSecciones();renderAlumno();renderDocente();$('#pillConexion').classList.remove('off');$('#pillTexto').textContent='Conectado al Excel';$('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-check"></i><span>Excel del docente listo</span>';toast('Datos cargados desde tu Excel')}else{$('#pillTexto').textContent='Modo local · sin datos del Excel';$('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-info"></i><span>Modo local · conecta tu Excel en Docente</span>'}}catch(e){$('#pillTexto').textContent='Sin conexión · modo local';$('#fuentePublica').innerHTML='<i class="fa-solid fa-circle-info"></i><span>Modo local · revisa tu Apps Script (falta doPost)</span>'} $('#loading').classList.add('hidden')}
+function renderDocente(){llenarSecciones();$('#selActividad').innerHTML=state.actividades.map(a=>'<option '+(a.nombre===state.actividadActual?'selected':'')+'>'+esc(a.nombre)+'</option>').join('');$('#listaCriterios').innerHTML=state.criterios.map(c=>'<div style="padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">'+esc(c.nombre)+' · Peso '+c.peso+' · '+c.tipo+'</div>').join('');$('#listaSecciones').innerHTML=state.secciones.map((s,i)=>'<div class="fila-admin"><strong>'+esc(s.nombre)+'</strong> '+(s.activa!==false?'Activa':'Inactiva')+' <button class="btn btn-outline btn-sm" style="margin-left:auto" data-tsec="'+i+'">Cambiar</button></div>').join('');$$('#listaSecciones [data-tsec]').forEach(b=>b.addEventListener('click',()=>{let s=state.secciones[+b.dataset.tsec];s.activa=!(s.activa!==false);guardarLocal();renderDocente()}));$('#listaActividades').innerHTML=state.actividades.map((a,i)=>'<div class="fila-admin"><strong>'+esc(a.nombre)+'</strong> <button class="btn btn-soft btn-sm" style="margin-left:auto" data-tact="'+i+'">Activar</button></div>').join('');$$('#listaActividades [data-tact]').forEach(b=>b.addEventListener('click',()=>{state.actividadActual=state.actividades[+b.dataset.tact].nombre;guardarLocal();renderDocente();renderAlumno()}));$('#listaAlumnosAdmin').innerHTML=state.alumnos.map((a,i)=>'<div class="fila-admin"><strong>'+esc(a.nombre)+'</strong> · '+esc(a.seccion)+' <button class="btn btn-outline btn-sm" style="margin-left:auto" data-delal="'+i+'">Borrar</button></div>').join('')||'Sin alumnos.';$$('#listaAlumnosAdmin [data-delal]').forEach(b=>b.addEventListener('click',()=>{state.alumnos.splice(+b.dataset.delal,1);guardarLocal();renderDocente()}));$('#stAlumnos').textContent=state.alumnos.length;$('#stEvaluaciones').textContent=state.evaluaciones.length;$('#stAuto').textContent=new Set(state.evaluaciones.filter(e=>e.evaluador===e.evaluado).map(e=>e.evaluador)).size;let notas=state.alumnos.map(a=>notaDe(a.nombre).nota).filter(v=>v!=null);$('#stPromedio').textContent=notas.length?prom(notas).toFixed(1):'—';$('#siguientePaso').textContent=state.alumnos.length===0?'Agrega alumnos para empezar.':state.evaluaciones.length===0?'Ya tienes alumnos. Invita a evaluar.':'Todo en marcha.';$('#docenteChip').textContent=state.actividadActual;$('#tablaResultados').innerHTML=state.alumnos.map(a=>{let n=notaDe(a.nombre);return '<tr><td>'+esc(a.nombre)+'</td><td>'+esc(a.seccion)+'</td><td>'+(n.coe!=null?n.coe.toFixed(1):'—')+'</td><td>'+(n.auto!=null?n.auto.toFixed(1):'—')+'</td><td><span class="nota-badge '+(n.nota!=null&&n.nota>=6.5?'ok':'')+'">'+(n.nota!=null?n.nota.toFixed(1):'—')+'</span></td></tr>'}).join('')||'<tr><td colspan="5">Sin alumnos.</td></tr>';$('#monitor').innerHTML='<p class="muted">Últimas: '+state.evaluaciones.slice(-5).map(e=>esc(e.evaluador)+' → '+esc(e.evaluado)+' ('+e.puntaje+')').join(' · ')+'</p>'}
+function renderExplorar(){let hojas=[{n:'Alumnos',d:state.alumnos},{n:'Secciones',d:state.secciones},{n:'Actividades',d:state.actividades},{n:'Criterios',d:state.criterios},{n:'Evaluaciones',d:state.evaluaciones}];$('#expResumen').textContent=state.alumnos.length+' alumnos · '+state.secciones.length+' secciones · '+state.actividades.length+' actividades · '+state.evaluaciones.length+' evaluaciones';$('#explorarNav').innerHTML=hojas.map(h=>'<button class="btn '+(hojaExplorar===h.n?'btn-primary':'btn-outline')+'" style="padding:6px 10px;font-size:12px" data-hoja="'+h.n+'">'+h.n+' ('+h.d.length+')</button>').join('');$$('#explorarNav button').forEach(b=>b.addEventListener('click',()=>{hojaExplorar=b.dataset.hoja;renderExplorar()}));$('#explorarTitulo').textContent='Hoja · '+hojaExplorar;let datos=hojas.find(h=>h.n===hojaExplorar).d;let box=$('#explorarContenido');if(!datos.length){box.innerHTML='<p class="muted">Hoja vacía.</p>';return}let cols=Object.keys(datos[0]);box.innerHTML='<div class="tabla-scroll"><table class="tabla"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+datos.slice(0,200).map(r=>'<tr>'+cols.map(c=>'<td>'+esc(r[c]==null?'':String(r[c]).slice(0,80))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function renderDatos(){$('#diagnostico').innerHTML='<p class="muted">Alumnos: '+state.alumnos.length+' · Evaluaciones: '+state.evaluaciones.length+' · Actividad: '+esc(state.actividadActual)+' · API: Conectada</p>'}
+function cambiarSub(s){['panel','conexiones','config','cursos','alumnos','resultados'].forEach(n=>$('#sub'+n[0].toUpperCase()+n.slice(1)).classList.toggle('hidden',n!==s));$$('.admin-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.subvista===s))}
+$$('.admin-tabs button').forEach(b=>b.addEventListener('click',()=>cambiarSub(b.dataset.subvista)));
+$('#buscador').addEventListener('input',renderAlumno);$('#soloPendientes').addEventListener('change',renderAlumno);
+document.addEventListener('click',function(e){let b=e.target.closest('[data-action]');if(!b)return;let a=b.dataset.action;if(a==='entrar-alumno')entrarAlumno();if(a==='salir-alumno'){alumnoActual=null;$('#alumnoPanel').classList.add('hidden');$('#alumnoAcceso').classList.remove('hidden');guardarLocal()}if(a==='guardar-peer')guardarPeer();if(a==='guardar-auto')guardarAuto();if(a==='calcular-nota')calcularNota();if(a==='ir-auto')document.getElementById('cardAuto').scrollIntoView({behavior:'smooth'});if(a==='ir-docente')cambiarVista('docente');if(a==='ir-conexiones')cambiarSub('conexiones');if(a==='salir-docente'){$('#docentePanel').classList.add('hidden');$('#docenteAcceso').classList.remove('hidden')}if(a==='guardar-conexion'){state.config.urlExcel=$('#urlExcel').value;state.config.hoja=$('#nombreHoja').value||'Hoja 1';if($('#claveNueva').value)state.config.clave=$('#claveNueva').value;guardarLocal();toast('Conexión guardada')}if(a==='probar-conexion'||a==='cargar-datos')cargarDesdeExcel();if(a==='crear-hojas'){rpc('crearHojas',{}).then(()=>toast('Hojas verificadas')).catch(()=>toast('No se pudo. Falta doPost en Code.gs'))}if(a==='agregar-criterio'){let n=$('#nuevoCriterio').value.trim();if(!n)return;state.criterios.push({nombre:n,peso:10,tipo:'coe'});$('#nuevoCriterio').value='';guardarLocal();renderDocente()}if(a==='agregar-seccion'){let n=$('#nuevaSeccion').value.trim();if(!n)return;state.secciones.push({nombre:n,activa:true});$('#nuevaSeccion').value='';guardarLocal();renderDocente();llenarSecciones()}if(a==='agregar-actividad'){let n=$('#nuevaActividad').value.trim();if(!n)return;state.actividades.push({nombre:n,activa:true});$('#nuevaActividad').value='';guardarLocal();renderDocente()}if(a==='agregar-alumno'){let n=$('#nombreNuevoAlumno').value.trim();if(!n)return;state.alumnos.push({nombre:n,seccion:$('#selSeccionAlumno').value||state.secciones[0].nombre,correo:$('#correoNuevoAlumno').value.trim()});$('#nombreNuevoAlumno').value='';guardarLocal();renderDocente();llenarSecciones();renderAlumno();toast('Alumno agregado')}if(a==='importar-alumnos'){let txt=$('#importarAlumnos').value.split('\\n').map(s=>s.trim()).filter(Boolean);let sec=$('#selSeccionAlumno').value||state.secciones[0].nombre;txt.forEach(n=>{if(!state.alumnos.find(x=>x.nombre===n&&x.seccion===sec))state.alumnos.push({nombre:n,seccion:sec,correo:''})});$('#importarAlumnos').value='';guardarLocal();renderDocente();toast(txt.length+' importados')}if(a==='exportar-csv'){let rows=[['Alumno','Seccion','Coe','Auto','Nota']];state.alumnos.forEach(x=>{let n=notaDe(x.nombre);rows.push([x.nombre,x.seccion,n.coe??'',n.auto??'',n.nota??''])});let bl=new Blob([rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\\n')],{type:'text/csv'});let aa=document.createElement('a');aa.href=URL.createObjectURL(bl);aa.download='notas.csv';aa.click()}if(a==='recalcular-notas'){renderDocente();toast('Notas recalculadas')}if(a==='exportar-json'){let bl=new Blob([JSON.stringify({state},null,2)],{type:'application/json'});let aa=document.createElement('a');aa.href=URL.createObjectURL(bl);aa.download='copia-evaluaciones.json';aa.click()}if(a==='borrar-evaluaciones'){if(confirm('¿Borrar evaluaciones de la actividad actual?')){state.evaluaciones=state.evaluaciones.filter(e=>e.actividad!==state.actividadActual);guardarLocal();renderDocente();renderAlumno()}}if(a==='reiniciar-todo'){if(confirm('¿Reiniciar todo?')){localStorage.removeItem('evalJD_v1');location.reload()}}if(a==='diagnostico'){renderDatos();toast('Diagnóstico listo')}});
+$('#formClave').addEventListener('submit',function(e){e.preventDefault();if($('#claveDocente').value.trim()===(state.config.clave||'1234')){$('#docenteAcceso').classList.add('hidden');$('#docentePanel').classList.remove('hidden');renderDocente();toast('Bienvenido, docente')}else toast('Contraseña incorrecta')});
+$('#importarJSON').addEventListener('change',function(){let f=this.files[0];if(!f)return;let r=new FileReader();r.onload=function(){try{let d=JSON.parse(r.result);if(d.state){state=d.state;guardarLocal();llenarSecciones();renderDocente();renderAlumno();toast('Copia restaurada')}}catch(e){toast('Archivo no válido')}};r.readAsText(f)});
+$('#btnTema').addEventListener('click',()=>{document.body.classList.toggle('dark');});
+cargarLocal();llenarSecciones();$('#urlAPI').value=SCRIPT_URL;$('#urlExcel').value=state.config.urlExcel||'';if(alumnoActual){$('#alumnoAcceso').classList.add('hidden');$('#alumnoPanel').classList.remove('hidden');renderAlumno()}cargarDesdeExcel();
+</script></body></html>
